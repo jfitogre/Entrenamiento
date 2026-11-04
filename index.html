@@ -138,35 +138,41 @@
 
     // Claves de LocalStorage
     const STORAGE_KEYS = {
-      ROUTINES: 'pulselift_routines_v1',
-      HISTORY: 'pulselift_history_v1',
-      ACTIVE_WORKOUT: 'pulselift_active_workout_v1',
-      DEFAULT_REST: 'pulselift_default_rest_v1'
+      ROUTINES: 'pulselift_routines_v2',
+      HISTORY: 'pulselift_history_v2',
+      ACTIVE_WORKOUT: 'pulselift_active_workout_v2',
+      DEFAULT_REST: 'pulselift_default_rest_v2'
     };
 
     const DEFAULT_ROUTINES = [
       {
         id: 'routine_default_1',
         name: 'Fuerza Híbrida: Pierna + Pliometría',
-        exerciseIds: ['plyo_2', 'plyo_5', 'low_3', 'low_4', 'low_5', 'low_6', 'mob_2'],
+        exerciseConfigs: [
+          { exerciseId: 'low_3', targetSets: 4, isSupersetWithNext: true },
+          { exerciseId: 'plyo_5', targetSets: 4, isSupersetWithNext: false },
+          { exerciseId: 'low_4', targetSets: 3, isSupersetWithNext: false },
+          { exerciseId: 'low_5', targetSets: 3, isSupersetWithNext: false },
+          { exerciseId: 'mob_2', targetSets: 2, isSupersetWithNext: false }
+        ],
         createdAt: new Date().toISOString()
       },
       {
         id: 'routine_default_2',
         name: 'Fuerza Superior: Tracción & Empuje',
-        exerciseIds: ['upp_1', 'upp_4', 'upp_5', 'upp_3', 'upp_6', 'upp_7', 'upp_8'],
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'routine_default_3',
-        name: 'Sesión Recuperación & Movilidad',
-        exerciseIds: ['mob_1', 'mob_2', 'mob_3', 'mob_4', 'mob_6', 'mob_7', 'mob_8'],
+        exerciseConfigs: [
+          { exerciseId: 'upp_1', targetSets: 4, isSupersetWithNext: true },
+          { exerciseId: 'upp_4', targetSets: 4, isSupersetWithNext: false },
+          { exerciseId: 'upp_5', targetSets: 3, isSupersetWithNext: false },
+          { exerciseId: 'upp_6', targetSets: 3, isSupersetWithNext: true },
+          { exerciseId: 'upp_8', targetSets: 3, isSupersetWithNext: false }
+        ],
         createdAt: new Date().toISOString()
       }
     ];
 
     // ==========================================
-    // 2. UTILIDADES DE FORMATO Y SONIDO
+    // 2. UTILIDADES DE FORMATO Y AUDIO
     // ==========================================
     const formatDuration = (seconds) => {
       const hrs = Math.floor(seconds / 3600);
@@ -205,13 +211,12 @@
       return 'bg-purple-500/15 text-purple-400 border-purple-500/30';
     };
 
-    // Generador de aviso acústico mediante Web Audio API (no requiere archivos externos y funciona en iOS)
     const playTimerFinishSound = () => {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
         const ctx = new AudioCtx();
-        const notes = [880, 880, 1174.66]; // La5, La5, Re6
+        const notes = [880, 880, 1174.66];
         notes.forEach((freq, idx) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
@@ -224,31 +229,48 @@
           osc.start(ctx.currentTime + idx * 0.18);
           osc.stop(ctx.currentTime + idx * 0.18 + 0.16);
         });
-      } catch (e) {
-        // Ignorar si el navegador bloquea el audio
-      }
+      } catch (e) {}
     };
 
     // ==========================================
-    // 3. COMPONENTE PRINCIPAL DE LA APLICACIÓN
+    // 3. COMPONENTE PRINCIPAL DE LA APP
     // ==========================================
     function App() {
       const [activeTab, setActiveTab] = useState('routines');
 
-      // Estados persistentes en LocalStorage
+      // Estado de rutinas con migración segura de formato previo
       const [routines, setRoutines] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEYS.ROUTINES);
-          return saved ? JSON.parse(saved) : DEFAULT_ROUTINES;
+          if (!saved) {
+            // Intentar migrar de v1 si existiera
+            const legacy = localStorage.getItem('pulselift_routines_v1');
+            if (legacy) {
+              const parsed = JSON.parse(legacy);
+              return parsed.map(r => ({
+                id: r.id,
+                name: r.name,
+                exerciseConfigs: (r.exerciseIds || []).map(id => ({ exerciseId: id, targetSets: 3, isSupersetWithNext: false })),
+                createdAt: r.createdAt || new Date().toISOString()
+              }));
+            }
+            return DEFAULT_ROUTINES;
+          }
+          return JSON.parse(saved);
         } catch (e) {
           return DEFAULT_ROUTINES;
         }
       });
 
+      // Estado de historial con migración segura
       const [history, setHistory] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEYS.HISTORY);
-          return saved ? JSON.parse(saved) : [];
+          if (!saved) {
+            const legacy = localStorage.getItem('pulselift_history_v1');
+            return legacy ? JSON.parse(legacy) : [];
+          }
+          return JSON.parse(saved);
         } catch (e) {
           return [];
         }
@@ -272,7 +294,7 @@
         }
       });
 
-      // Estado del Temporizador de Descanso (basado en timestamp real para no atrasarse nunca en iOS)
+      // Temporizador de descanso flotante
       const [restTimer, setRestTimer] = useState({
         isRunning: false,
         totalSeconds: 90,
@@ -281,17 +303,19 @@
         exerciseName: ''
       });
 
-      // Estado de Screen Wake Lock (Mantener pantalla encendida en iPhone)
+      // Screen Wake Lock (iPhone)
       const [wakeLockActive, setWakeLockActive] = useState(false);
-      const [wakeLockSupported, setWakeLockSupported] = useState(false);
       const wakeLockSentinelRef = useRef(null);
 
-      // Modales y UI
+      // Modales y Editor de Rutinas
       const [watchModal, setWatchModal] = useState(null);
       const [isCreatingRoutine, setIsCreatingRoutine] = useState(false);
       const [editingRoutineId, setEditingRoutineId] = useState(null);
       const [newRoutineName, setNewRoutineName] = useState('');
-      const [selectedExercises, setSelectedExercises] = useState([]);
+      
+      // Estado de configuración de ejercicios al crear/editar: array de { exerciseId, targetSets, isSupersetWithNext }
+      const [routineConfigs, setRoutineConfigs] = useState([]);
+
       const [categoryFilter, setCategoryFilter] = useState('Todas');
       const [searchQuery, setSearchQuery] = useState('');
       const [showAddExerciseModal, setShowAddExerciseModal] = useState(false);
@@ -301,17 +325,10 @@
       const fileInputRef = useRef(null);
 
       // ==========================================
-      // 4. SCREEN WAKE LOCK API (IPHONE PANTALLA ACTIVA)
+      // 4. SCREEN WAKE LOCK API (IPHONE)
       // ==========================================
-      useEffect(() => {
-        setWakeLockSupported('wakeLock' in navigator);
-      }, []);
-
       const requestWakeLock = useCallback(async (silent = false) => {
-        if (!('wakeLock' in navigator)) {
-          if (!silent) showToast('Tu navegador no soporta Wake Lock o requiere HTTPS/Localhost');
-          return;
-        }
+        if (!('wakeLock' in navigator)) return;
         try {
           if (wakeLockSentinelRef.current) {
             await wakeLockSentinelRef.current.release();
@@ -319,11 +336,7 @@
           const sentinel = await navigator.wakeLock.request('screen');
           wakeLockSentinelRef.current = sentinel;
           setWakeLockActive(true);
-
-          sentinel.addEventListener('release', () => {
-            setWakeLockActive(false);
-          });
-
+          sentinel.addEventListener('release', () => setWakeLockActive(false));
           if (!silent) showToast('☀️ Pantalla activa: el iPhone no se apagará');
         } catch (err) {
           setWakeLockActive(false);
@@ -337,13 +350,12 @@
             wakeLockSentinelRef.current = null;
           }
           setWakeLockActive(false);
-          showToast('Bloqueo automático de pantalla restaurado');
+          showToast('Bloqueo de pantalla desactivado');
         } catch (err) {
           setWakeLockActive(false);
         }
       }, []);
 
-      // Activar automáticamente el Wake Lock cuando hay un entrenamiento activo y re-solicitarlo al volver a la pestaña
       useEffect(() => {
         if (activeWorkout) {
           requestWakeLock(true);
@@ -353,21 +365,22 @@
           setWakeLockActive(false);
         }
 
-        const handleVisibilityChange = () => {
+        const handleVisibility = () => {
           if (document.visibilityState === 'visible' && activeWorkout) {
             requestWakeLock(true);
           }
         };
 
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => document.removeEventListener('visibilitychange', handleVisibility);
       }, [activeWorkout, requestWakeLock]);
 
       // ==========================================
-      // 5. LÓGICA DEL TEMPORIZADOR DE DESCANSO
+      // 5. TEMPORIZADOR DE DESCANSO
       // ==========================================
       const startRestTimer = (secondsToRun, exerciseName = '') => {
-        const secs = Number(secondsToRun) || defaultRestSeconds;
+        const secs = Number(secondsToRun);
+        if (secs <= 0) return; // Si es 0s (superserie intermedio), no lanza descanso
         const targetEndTime = Date.now() + secs * 1000;
         setRestTimer({
           isRunning: true,
@@ -380,11 +393,7 @@
 
       const adjustRestTimer = (deltaSeconds) => {
         setRestTimer((prev) => {
-          if (!prev.isRunning) {
-            const newTotal = Math.max(15, defaultRestSeconds + deltaSeconds);
-            setDefaultRestSeconds(newTotal);
-            return prev;
-          }
+          if (!prev.isRunning) return prev;
           const newRemaining = Math.max(0, prev.remainingSeconds + deltaSeconds);
           const newTotal = Math.max(prev.totalSeconds, newRemaining);
           const newEndTime = Date.now() + newRemaining * 1000;
@@ -398,47 +407,36 @@
       };
 
       const stopRestTimer = () => {
-        setRestTimer((prev) => ({
-          ...prev,
+        setRestTimer({
           isRunning: false,
+          totalSeconds: defaultRestSeconds,
           remainingSeconds: 0,
-          endTime: null
-        }));
+          endTime: null,
+          exerciseName: ''
+        });
       };
 
       useEffect(() => {
         if (!restTimer.isRunning || !restTimer.endTime) return;
-
         const tick = () => {
           const remainingMs = restTimer.endTime - Date.now();
           const remainingSecs = Math.ceil(remainingMs / 1000);
 
           if (remainingSecs <= 0) {
             playTimerFinishSound();
-            if (navigator.vibrate) {
-              navigator.vibrate([200, 100, 200]);
-            }
-            showToast('🔔 ¡Tiempo de descanso completado! A por la siguiente serie');
-            setRestTimer((prev) => ({
-              ...prev,
-              isRunning: false,
-              remainingSeconds: 0,
-              endTime: null
-            }));
+            if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+            showToast('🔔 ¡Descanso finalizado! A por la siguiente serie');
+            stopRestTimer();
           } else {
-            setRestTimer((prev) => ({
-              ...prev,
-              remainingSeconds: remainingSecs
-            }));
+            setRestTimer((prev) => ({ ...prev, remainingSeconds: remainingSecs }));
           }
         };
-
         tick();
         const interval = setInterval(tick, 250);
         return () => clearInterval(interval);
       }, [restTimer.isRunning, restTimer.endTime]);
 
-      // Sincronización con LocalStorage
+      // Guardar estados en LocalStorage
       useEffect(() => {
         localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(routines));
       }, [routines]);
@@ -459,7 +457,7 @@
         }
       }, [activeWorkout]);
 
-      // Cronómetro general de la sesión activa
+      // Cronómetro en vivo
       useEffect(() => {
         if (!activeWorkout) {
           setElapsedSeconds(0);
@@ -467,8 +465,7 @@
         }
         const updateTimer = () => {
           const startMs = new Date(activeWorkout.startedAt).getTime();
-          const nowMs = Date.now();
-          setElapsedSeconds(Math.max(0, Math.floor((nowMs - startMs) / 1000)));
+          setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
         };
         updateTimer();
         const interval = setInterval(updateTimer, 1000);
@@ -481,14 +478,14 @@
       };
 
       // ==========================================
-      // 6. HISTÓRICO EN VIVO (BÚSQUEDA POR SERIE)
+      // 6. HISTÓRICO EN VIVO POR SERIE EXACTA
       // ==========================================
       const getPreviousSessionSet = (exerciseId, setIndex) => {
         for (let i = 0; i < history.length; i++) {
           const session = history[i];
-          if (!session || !Array.isArray(session.exercises)) continue;
+          if (!session?.exercises) continue;
           const foundEx = session.exercises.find((e) => e.exerciseId === exerciseId);
-          if (foundEx && Array.isArray(foundEx.sets) && foundEx.sets[setIndex]) {
+          if (foundEx?.sets?.[setIndex]) {
             const targetSet = foundEx.sets[setIndex];
             return {
               weight: targetSet.weight !== '' ? Number(targetSet.weight) : 0,
@@ -501,17 +498,23 @@
       };
 
       // ==========================================
-      // 7. GESTIÓN DE RUTINAS
+      // 7. GESTOR DE RUTINAS (SERIES PREVIAS & SUPERSERIES)
       // ==========================================
       const openCreateRoutine = (routineToEdit = null) => {
         if (routineToEdit) {
           setEditingRoutineId(routineToEdit.id);
           setNewRoutineName(routineToEdit.name);
-          setSelectedExercises(routineToEdit.exerciseIds);
+          setRoutineConfigs(
+            routineToEdit.exerciseConfigs.map((cfg) => ({
+              exerciseId: cfg.exerciseId,
+              targetSets: cfg.targetSets || 3,
+              isSupersetWithNext: !!cfg.isSupersetWithNext
+            }))
+          );
         } else {
           setEditingRoutineId(null);
           setNewRoutineName('');
-          setSelectedExercises([]);
+          setRoutineConfigs([]);
         }
         setCategoryFilter('Todas');
         setSearchQuery('');
@@ -519,10 +522,28 @@
       };
 
       const toggleExerciseSelection = (exerciseId) => {
-        setSelectedExercises((prev) =>
-          prev.includes(exerciseId)
-            ? prev.filter((id) => id !== exerciseId)
-            : [...prev, exerciseId]
+        setRoutineConfigs((prev) => {
+          const exists = prev.some((c) => c.exerciseId === exerciseId);
+          if (exists) {
+            return prev.filter((c) => c.exerciseId !== exerciseId);
+          }
+          return [...prev, { exerciseId, targetSets: 3, isSupersetWithNext: false }];
+        });
+      };
+
+      const updateTargetSets = (exerciseId, delta) => {
+        setRoutineConfigs((prev) =>
+          prev.map((c) => {
+            if (c.exerciseId !== exerciseId) return c;
+            const newSets = Math.max(1, Math.min(10, c.targetSets + delta));
+            return { ...c, targetSets: newSets };
+          })
+        );
+      };
+
+      const toggleSupersetFlag = (index) => {
+        setRoutineConfigs((prev) =>
+          prev.map((c, i) => (i === index ? { ...c, isSupersetWithNext: !c.isSupersetWithNext } : c))
         );
       };
 
@@ -531,29 +552,35 @@
           showToast('Escribe un nombre para la rutina');
           return;
         }
-        if (selectedExercises.length === 0) {
+        if (routineConfigs.length === 0) {
           showToast('Selecciona al menos 1 ejercicio');
           return;
         }
+
+        // Aseguramos que el último ejercicio de la lista no quede marcado con superserie al siguiente
+        const cleanedConfigs = routineConfigs.map((cfg, idx) => ({
+          ...cfg,
+          isSupersetWithNext: idx === routineConfigs.length - 1 ? false : cfg.isSupersetWithNext
+        }));
 
         if (editingRoutineId) {
           setRoutines((prev) =>
             prev.map((r) =>
               r.id === editingRoutineId
-                ? { ...r, name: newRoutineName.trim(), exerciseIds: selectedExercises }
+                ? { ...r, name: newRoutineName.trim(), exerciseConfigs: cleanedConfigs }
                 : r
             )
           );
-          showToast('Rutina actualizada correctamente');
+          showToast('Rutina actualizada');
         } else {
           const created = {
             id: 'routine_' + Date.now(),
             name: newRoutineName.trim(),
-            exerciseIds: selectedExercises,
+            exerciseConfigs: cleanedConfigs,
             createdAt: new Date().toISOString()
           };
           setRoutines((prev) => [created, ...prev]);
-          showToast('Rutina guardada correctamente');
+          showToast('Rutina guardada');
         }
 
         setIsCreatingRoutine(false);
@@ -566,22 +593,44 @@
       };
 
       // ==========================================
-      // 8. FLUJO DE ENTRENAMIENTO Y LÓGICA DE SERIES
+      // 8. BORRAR ELEMENTOS DEL HISTORIAL
+      // ==========================================
+      const handleDeleteHistorySession = (sessionId) => {
+        if (window.confirm('¿Seguro que quieres eliminar este entrenamiento del historial?')) {
+          setHistory((prev) => prev.filter((s) => s.id !== sessionId));
+          showToast('Entrenamiento eliminado del historial');
+        }
+      };
+
+      // ==========================================
+      // 9. FLUJO DE ENTRENAMIENTO EN VIVO
       // ==========================================
       const startRoutine = (routine) => {
-        const exercisesPayload = routine.exerciseIds.map((exId) => {
-          const prevSet0 = getPreviousSessionSet(exId, 0);
+        const exercisesPayload = routine.exerciseConfigs.map((cfg, idx) => {
+          const exId = cfg.exerciseId;
+          const targetSetsCount = cfg.targetSets || 3;
+          const isSuperset = !!cfg.isSupersetWithNext;
+
+          // Si este ejercicio tiene superserie con el siguiente, su descanso es 0s. Si no, usa el predeterminado.
+          const assignedRest = isSuperset ? 0 : defaultRestSeconds;
+
+          // Generamos DIRECTAMENTE todas las series predefinidas
+          const setsArray = [];
+          for (let sIdx = 0; sIdx < targetSetsCount; sIdx++) {
+            const prevSet = getPreviousSessionSet(exId, sIdx);
+            setsArray.push({
+              id: `set_${Date.now()}_${idx}_${sIdx}_${Math.random()}`,
+              weight: prevSet ? String(prevSet.weight) : '',
+              reps: prevSet ? String(prevSet.reps) : '',
+              completed: false
+            });
+          }
+
           return {
             exerciseId: exId,
-            restSeconds: defaultRestSeconds,
-            sets: [
-              {
-                id: `set_${Date.now()}_${Math.random()}`,
-                weight: prevSet0 ? String(prevSet0.weight) : '',
-                reps: prevSet0 ? String(prevSet0.reps) : '',
-                completed: false
-              }
-            ]
+            isSupersetWithNext: isSuperset,
+            restSeconds: assignedRest,
+            sets: setsArray
           };
         });
 
@@ -618,7 +667,7 @@
       };
 
       const updateExerciseRestSeconds = (exerciseIndex, seconds) => {
-        const secs = Number(seconds) || defaultRestSeconds;
+        const secs = Number(seconds);
         setActiveWorkout((prev) => {
           if (!prev) return prev;
           const updatedExercises = prev.exercises.map((item, eIdx) =>
@@ -628,7 +677,7 @@
         });
       };
 
-      // Al pulsar "✓" en una serie: marca como completada y lanza automáticamente el contador de descanso
+      // Marcado de serie con soporte de Superserie
       const toggleSetCompleted = (exerciseIndex, setIndex) => {
         if (!activeWorkout) return;
         const targetEx = activeWorkout.exercises[exerciseIndex];
@@ -648,11 +697,19 @@
           return { ...prev, exercises: updatedExercises };
         });
 
-        // Si el usuario acaba de marcar la serie como hecha ("✓"), arrancamos el contador de descanso
         if (willBeCompleted && targetEx) {
           const exInfo = getExerciseById(targetEx.exerciseId);
-          const customRest = targetEx.restSeconds || defaultRestSeconds;
-          startRestTimer(customRest, `${exInfo.name} (Serie ${setIndex + 1})`);
+          // Si es superserie con el siguiente, descanso es 0
+          if (targetEx.isSupersetWithNext) {
+            stopRestTimer();
+            const nextEx = activeWorkout.exercises[exerciseIndex + 1];
+            const nextExName = nextEx ? getExerciseById(nextEx.exerciseId).name : 'siguiente ejercicio';
+            showToast(`⚡ ¡Superserie! Sin descanso → Pasa de inmediato a: ${nextExName}`);
+          } else {
+            // Es ejercicio normal o el final de la superserie: activa el descanso completo
+            const customRest = targetEx.restSeconds > 0 ? targetEx.restSeconds : defaultRestSeconds;
+            startRestTimer(customRest, `${exInfo.name} (Serie ${setIndex + 1})`);
+          }
         }
       };
 
@@ -665,16 +722,17 @@
             const copiedWeight = lastSet ? lastSet.weight : '';
             const copiedReps = lastSet ? lastSet.reps : '';
 
-            const newSet = {
-              id: `set_${Date.now()}_${Math.random()}`,
-              weight: copiedWeight,
-              reps: copiedReps,
-              completed: false
-            };
-
             return {
               ...item,
-              sets: [...item.sets, newSet]
+              sets: [
+                ...item.sets,
+                {
+                  id: `set_${Date.now()}_${Math.random()}`,
+                  weight: copiedWeight,
+                  reps: copiedReps,
+                  completed: false
+                }
+              ]
             };
           });
           return { ...prev, exercises: updatedExercises };
@@ -706,6 +764,7 @@
               ...prev.exercises,
               {
                 exerciseId,
+                isSupersetWithNext: false,
                 restSeconds: defaultRestSeconds,
                 sets: [
                   {
@@ -720,16 +779,12 @@
           };
         });
         setShowAddExerciseModal(false);
-        showToast('Ejercicio añadido a la sesión');
+        showToast('Ejercicio añadido');
       };
 
-      // ==========================================
-      // 9. CÁLCULO DE VOLUMEN EN TIEMPO REAL
-      // ==========================================
+      // Métricas en tiempo real
       const liveWorkoutStats = useMemo(() => {
-        if (!activeWorkout) {
-          return { totalVolume: 0, completedVolume: 0, totalSets: 0, completedSets: 0 };
-        }
+        if (!activeWorkout) return { totalVolume: 0, completedVolume: 0, totalSets: 0, completedSets: 0 };
         let totalVolume = 0;
         let completedVolume = 0;
         let totalSets = 0;
@@ -769,16 +824,9 @@
             const r = parseFloat(s.reps) || 0;
             totalSetsCount += 1;
             finalVolume += w * r;
-            return {
-              weight: w,
-              reps: r,
-              completed: true
-            };
+            return { weight: w, reps: r, completed: true };
           });
-          return {
-            exerciseId: ex.exerciseId,
-            sets: validSets
-          };
+          return { exerciseId: ex.exerciseId, sets: validSets };
         });
 
         const completedSession = {
@@ -814,15 +862,12 @@
         }
       };
 
-      // ==========================================
-      // 10. SISTEMA DE MIGRACIÓN Y BACKUP (.JSON)
-      // ==========================================
+      // Backup JSON
       const handleExportData = () => {
         const totalHistoricalVolume = history.reduce((acc, s) => acc + (Number(s.totalVolume) || 0), 0);
-
         const backupPayload = {
           app: 'PulseLift PWA',
-          version: '1.1.0',
+          version: '1.2.0',
           exportedAt: new Date().toISOString(),
           metrics: {
             totalSessions: history.length,
@@ -840,17 +885,14 @@
         const jsonString = JSON.stringify(backupPayload, null, 2);
         const blob = new Blob([jsonString], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
-
-        const dateStamp = new Date().toISOString().slice(0, 10);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `pulselift_backup_${dateStamp}.json`;
+        link.download = `pulselift_backup_${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-
-        showToast('Archivo .json exportado correctamente');
+        showToast('Archivo .json exportado');
       };
 
       const handleImportData = (event) => {
@@ -863,36 +905,18 @@
             const parsed = JSON.parse(e.target.result);
             const dataRoot = parsed.localStorageData || parsed;
 
-            const importedRoutines =
-              dataRoot[STORAGE_KEYS.ROUTINES] || dataRoot.routines || DEFAULT_ROUTINES;
-            const importedHistory =
-              dataRoot[STORAGE_KEYS.HISTORY] || dataRoot.history || [];
-            const importedActive =
-              dataRoot[STORAGE_KEYS.ACTIVE_WORKOUT] || dataRoot.activeWorkout || null;
-            const importedRest =
-              Number(dataRoot[STORAGE_KEYS.DEFAULT_REST]) || 90;
-
-            if (!Array.isArray(importedRoutines) || !Array.isArray(importedHistory)) {
-              throw new Error('Formato JSON inválido');
-            }
-
-            localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(importedRoutines));
-            localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(importedHistory));
-            localStorage.setItem(STORAGE_KEYS.DEFAULT_REST, String(importedRest));
-            if (importedActive) {
-              localStorage.setItem(STORAGE_KEYS.ACTIVE_WORKOUT, JSON.stringify(importedActive));
-            } else {
-              localStorage.removeItem(STORAGE_KEYS.ACTIVE_WORKOUT);
-            }
+            const importedRoutines = dataRoot[STORAGE_KEYS.ROUTINES] || dataRoot.routines || DEFAULT_ROUTINES;
+            const importedHistory = dataRoot[STORAGE_KEYS.HISTORY] || dataRoot.history || [];
+            const importedActive = dataRoot[STORAGE_KEYS.ACTIVE_WORKOUT] || dataRoot.activeWorkout || null;
+            const importedRest = Number(dataRoot[STORAGE_KEYS.DEFAULT_REST]) || 90;
 
             setRoutines(importedRoutines);
             setHistory(importedHistory);
             setActiveWorkout(importedActive);
             setDefaultRestSeconds(importedRest);
-
-            showToast(`Backup restaurado: ${importedHistory.length} sesiones y ${importedRoutines.length} rutinas`);
+            showToast(`Respaldo restaurado: ${importedHistory.length} sesiones`);
           } catch (err) {
-            alert('Error al leer el archivo .json. Asegúrate de seleccionar un respaldo válido.');
+            alert('Error al leer el archivo JSON.');
           } finally {
             event.target.value = '';
           }
@@ -926,34 +950,27 @@
 
       return (
         <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col max-w-md mx-auto border-x border-zinc-900 relative safe-bottom">
-          {/* Notificación Toast flotante */}
+          {/* Toast */}
           {toastMsg && (
-            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-lime-400 text-zinc-950 font-semibold text-xs px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 max-w-[90vw] text-center">
+            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-lime-400 text-zinc-950 font-bold text-xs px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 max-w-[90vw] text-center animate-bounce">
               <span>✓</span>
               <span>{toastMsg}</span>
             </div>
           )}
 
-          {/* ========================================== */}
-          {/* CABECERA SUPERIOR + BOTÓN PANTALLA ACTIVA  */}
-          {/* ========================================== */}
+          {/* Header */}
           <header className="sticky top-0 z-30 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/80 px-4 py-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-lime-400 flex items-center justify-center text-zinc-950 font-black text-lg shadow-lg shadow-lime-400/20">
                 P
               </div>
               <div>
-                <h1 className="font-bold text-base tracking-tight leading-none text-white">
-                  PulseLift
-                </h1>
-                <p className="text-[11px] text-zinc-400 font-medium mt-0.5">
-                  Fuerza & Recuperación
-                </p>
+                <h1 className="font-bold text-base tracking-tight leading-none text-white">PulseLift</h1>
+                <p className="text-[11px] text-zinc-400 font-medium mt-0.5">Fuerza & Recuperación</p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
-              {/* Interruptor Wake Lock (No apagar pantalla del iPhone) */}
               <button
                 type="button"
                 onClick={() => (wakeLockActive ? releaseWakeLock() : requestWakeLock(false))}
@@ -962,7 +979,7 @@
                     ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
                     : 'bg-zinc-900 border-zinc-800 text-zinc-400'
                 }`}
-                title="Mantener pantalla del iPhone encendida"
+                title="Mantener pantalla encendida"
               >
                 <span>{wakeLockActive ? '☀️' : '🌙'}</span>
                 <span>{wakeLockActive ? 'Pantalla Activa' : 'Auto-Lock'}</span>
@@ -980,72 +997,32 @@
             </div>
           </header>
 
-          {/* ========================================== */}
-          {/* CONTENIDO PRINCIPAL                        */}
-          {/* ========================================== */}
+          {/* MAIN */}
           <main className="flex-1 px-4 pt-4 pb-8">
-            {/* VISTA 1: GESTOR DE RUTINAS */}
+            {/* VISTA 1: MIS RUTINAS */}
             {activeTab === 'routines' && !isCreatingRoutine && (
               <div className="space-y-5">
                 <div className="grid grid-cols-3 gap-2.5">
                   <div className="bg-zinc-900/90 border border-zinc-800/90 rounded-2xl p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
-                      Sesiones
-                    </p>
-                    <p className="text-2xl font-black text-white mt-0.5">
-                      {globalMetrics.sessions}
-                    </p>
+                    <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Sesiones</p>
+                    <p className="text-2xl font-black text-white mt-0.5">{globalMetrics.sessions}</p>
                   </div>
                   <div className="bg-zinc-900/90 border border-zinc-800/90 rounded-2xl p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
-                      Volumen Total
-                    </p>
+                    <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Volumen Total</p>
                     <p className="text-2xl font-black text-lime-400 mt-0.5">
                       {globalMetrics.volume} <span className="text-xs font-normal text-zinc-400">kg</span>
                     </p>
                   </div>
                   <div className="bg-zinc-900/90 border border-zinc-800/90 rounded-2xl p-3">
-                    <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
-                      Series Hist.
-                    </p>
-                    <p className="text-2xl font-black text-sky-400 mt-0.5">
-                      {globalMetrics.sets}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Selector rápido de Descanso Predeterminado */}
-                <div className="bg-zinc-900/90 border border-zinc-800/90 rounded-2xl p-3.5 flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-bold text-white">⏱️ Descanso por defecto</p>
-                    <p className="text-[11px] text-zinc-400">
-                      Se activa al marcar cada serie con ✓
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {REST_PRESETS.map((preset) => (
-                      <button
-                        key={preset.seconds}
-                        type="button"
-                        onClick={() => setDefaultRestSeconds(preset.seconds)}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                          defaultRestSeconds === preset.seconds
-                            ? 'bg-lime-400 text-zinc-950'
-                            : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                    <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Series Hist.</p>
+                    <p className="text-2xl font-black text-sky-400 mt-0.5">{globalMetrics.sets}</p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
                   <div>
                     <h2 className="text-lg font-bold text-white">Mis Rutinas</h2>
-                    <p className="text-xs text-zinc-400">
-                      Selecciona una rutina para iniciar o crea una nueva
-                    </p>
+                    <p className="text-xs text-zinc-400">Configura series y superseries con antelación</p>
                   </div>
                   <button
                     onClick={() => openCreateRoutine(null)}
@@ -1057,9 +1034,7 @@
 
                 {routines.length === 0 ? (
                   <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center space-y-3">
-                    <p className="text-zinc-400 text-sm">
-                      Aún no tienes rutinas guardadas.
-                    </p>
+                    <p className="text-zinc-400 text-sm">No tienes rutinas creadas.</p>
                     <button
                       onClick={() => openCreateRoutine(null)}
                       className="bg-lime-400 text-zinc-950 font-bold px-5 py-3 rounded-xl text-sm"
@@ -1076,11 +1051,9 @@
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h3 className="font-bold text-base text-white leading-snug">
-                              {routine.name}
-                            </h3>
+                            <h3 className="font-bold text-base text-white leading-snug">{routine.name}</h3>
                             <p className="text-xs text-zinc-400 mt-0.5">
-                              {routine.exerciseIds.length} ejercicios configurados
+                              {routine.exerciseConfigs?.length || 0} ejercicios programados
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5">
@@ -1099,16 +1072,33 @@
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap gap-1.5">
-                          {routine.exerciseIds.map((exId, idx) => {
-                            const ex = getExerciseById(exId);
+                        {/* Listado de ejercicios con series y superseries indicadas */}
+                        <div className="space-y-1.5">
+                          {routine.exerciseConfigs?.map((cfg, idx) => {
+                            const ex = getExerciseById(cfg.exerciseId);
                             return (
-                              <span
-                                key={`${routine.id}_${exId}_${idx}`}
-                                className="text-xs bg-zinc-800/90 text-zinc-300 px-2.5 py-1 rounded-lg border border-zinc-700/60"
+                              <div
+                                key={`${routine.id}_${cfg.exerciseId}_${idx}`}
+                                className={`flex items-center justify-between text-xs px-3 py-2 rounded-xl border ${
+                                  cfg.isSupersetWithNext
+                                    ? 'bg-sky-950/30 border-sky-500/50 text-sky-200'
+                                    : 'bg-zinc-950/70 border-zinc-800/80 text-zinc-300'
+                                }`}
                               >
-                                {ex.name}
-                              </span>
+                                <span className="font-medium truncate max-w-[210px]">
+                                  {idx + 1}. {ex.name}
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {cfg.isSupersetWithNext && (
+                                    <span className="text-[10px] bg-sky-500 text-zinc-950 font-black px-1.5 py-0.5 rounded">
+                                      ⚡ SUPERSERIE
+                                    </span>
+                                  )}
+                                  <span className="font-bold text-zinc-200 bg-zinc-800 px-2 py-0.5 rounded-md">
+                                    {cfg.targetSets || 3} series
+                                  </span>
+                                </div>
+                              </div>
                             );
                           })}
                         </div>
@@ -1127,7 +1117,7 @@
               </div>
             )}
 
-            {/* SUB-VISTA: CREAR / EDITAR RUTINA */}
+            {/* SUB-VISTA: CREAR / EDITAR RUTINA (CON CONFIGURACIÓN DE SERIES Y SUPERSERIES) */}
             {activeTab === 'routines' && isCreatingRoutine && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -1144,10 +1134,11 @@
                     onClick={handleSaveRoutine}
                     className="bg-lime-400 text-zinc-950 font-bold text-xs px-3.5 py-2 rounded-xl"
                   >
-                    Guardar ({selectedExercises.length})
+                    Guardar ({routineConfigs.length})
                   </button>
                 </div>
 
+                {/* Nombre de la Rutina */}
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5">
                   <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
                     Nombre de la Rutina
@@ -1161,12 +1152,96 @@
                   />
                 </div>
 
+                {/* Ejercicios ya seleccionados: ajuste de series y superseries */}
+                {routineConfigs.length > 0 && (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3">
+                    <p className="text-xs font-bold uppercase tracking-wider text-lime-400">
+                      Configuración de Series y Superseries ({routineConfigs.length})
+                    </p>
+                    <div className="space-y-3">
+                      {routineConfigs.map((cfg, idx) => {
+                        const ex = getExerciseById(cfg.exerciseId);
+                        const isNotLast = idx < routineConfigs.length - 1;
+
+                        return (
+                          <div
+                            key={cfg.exerciseId}
+                            className={`p-3 rounded-xl border transition ${
+                              cfg.isSupersetWithNext
+                                ? 'bg-sky-950/20 border-sky-500/60'
+                                : 'bg-zinc-950 border-zinc-800'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-sm text-white truncate">
+                                {idx + 1}. {ex.name}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => toggleExerciseSelection(cfg.exerciseId)}
+                                className="text-zinc-500 hover:text-red-400 text-xs px-2 py-1"
+                              >
+                                Quitar ✕
+                              </button>
+                            </div>
+
+                            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-zinc-800/80">
+                              {/* Selector de series previas */}
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-zinc-400">Series:</span>
+                                <div className="flex items-center bg-zinc-900 border border-zinc-700 rounded-lg overflow-hidden">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateTargetSets(cfg.exerciseId, -1)}
+                                    className="px-2.5 py-1 text-sm font-black text-zinc-300 hover:bg-zinc-800"
+                                  >
+                                    -
+                                  </button>
+                                  <span className="px-2.5 py-1 text-xs font-extrabold text-lime-400">
+                                    {cfg.targetSets}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateTargetSets(cfg.exerciseId, 1)}
+                                    className="px-2.5 py-1 text-sm font-black text-zinc-300 hover:bg-zinc-800"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Botón Superserie */}
+                              {isNotLast ? (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSupersetFlag(idx)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition flex items-center gap-1.5 ${
+                                    cfg.isSupersetWithNext
+                                      ? 'bg-sky-500 text-zinc-950 border-sky-400 shadow-sm'
+                                      : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-sky-300'
+                                  }`}
+                                >
+                                  <span>⚡</span>
+                                  <span>{cfg.isSupersetWithNext ? 'En Superserie (0s descanso)' : 'Unir en Superserie'}</span>
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-zinc-500">Fin de bloque</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Buscador y catálogo de ejercicios */}
                 <div className="space-y-2.5">
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar ejercicio o equipamiento..."
+                    placeholder="Buscar y añadir más ejercicios..."
                     className="w-full bg-zinc-900 border border-zinc-800 focus:border-sky-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
                   />
 
@@ -1189,8 +1264,7 @@
 
                 <div className="space-y-2">
                   {filteredExercises.map((ex) => {
-                    const isSelected = selectedExercises.includes(ex.id);
-                    const orderNumber = selectedExercises.indexOf(ex.id) + 1;
+                    const isSelected = routineConfigs.some((c) => c.exerciseId === ex.id);
                     return (
                       <button
                         key={ex.id}
@@ -1203,31 +1277,21 @@
                         }`}
                       >
                         <div className="space-y-1">
-                          <p className="font-bold text-sm text-white leading-snug">
-                            {ex.name}
-                          </p>
+                          <p className="font-bold text-sm text-white leading-snug">{ex.name}</p>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${getCategoryBadgeStyle(
-                                ex.category
-                              )}`}
-                            >
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${getCategoryBadgeStyle(ex.category)}`}>
                               {ex.category}
                             </span>
-                            <span className="text-[11px] text-zinc-400">
-                              • {ex.equipment}
-                            </span>
+                            <span className="text-[11px] text-zinc-400">• {ex.equipment}</span>
                           </div>
                         </div>
 
                         <div
                           className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                            isSelected
-                              ? 'bg-lime-400 text-zinc-950'
-                              : 'bg-zinc-800 text-zinc-400'
+                            isSelected ? 'bg-lime-400 text-zinc-950' : 'bg-zinc-800 text-zinc-400'
                           }`}
                         >
-                          {isSelected ? orderNumber : '+'}
+                          {isSelected ? '✓' : '+'}
                         </div>
                       </button>
                     );
@@ -1238,14 +1302,12 @@
                   onClick={handleSaveRoutine}
                   className="w-full py-4 rounded-2xl bg-lime-400 text-zinc-950 font-extrabold text-base shadow-lg shadow-lime-400/20"
                 >
-                  Guardar Rutina ({selectedExercises.length} ejercicios)
+                  Guardar Rutina ({routineConfigs.length} ejercicios)
                 </button>
               </div>
             )}
 
-            {/* ========================================== */}
-            {/* VISTA 2: ENTRENAMIENTO EN VIVO             */}
-            {/* ========================================== */}
+            {/* VISTA 2: ENTRENAMIENTO EN VIVO */}
             {activeTab === 'workout' && (
               <div>
                 {!activeWorkout ? (
@@ -1254,12 +1316,8 @@
                       🏋️
                     </div>
                     <div className="space-y-1">
-                      <h2 className="text-lg font-bold text-white">
-                        Ningún entrenamiento en curso
-                      </h2>
-                      <p className="text-xs text-zinc-400">
-                        Selecciona una de tus rutinas predefinidas para comenzar a registrar series.
-                      </p>
+                      <h2 className="text-lg font-bold text-white">Ningún entrenamiento activo</h2>
+                      <p className="text-xs text-zinc-400">Inicia una rutina desde la pestaña de Rutinas.</p>
                     </div>
                     <button
                       onClick={() => setActiveTab('routines')}
@@ -1270,7 +1328,7 @@
                   </div>
                 ) : (
                   <div className="space-y-5">
-                    {/* Panel Sticky de Métricas en Vivo + Selector Rápido de Descanso */}
+                    {/* Panel Sticky superior */}
                     <div className="sticky top-[57px] z-20 bg-zinc-900/95 backdrop-blur-md border border-zinc-700/80 rounded-2xl p-3.5 shadow-xl space-y-3">
                       <div className="flex items-center justify-between">
                         <div>
@@ -1291,37 +1349,26 @@
 
                       <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-800">
                         <div>
-                          <p className="text-[10px] uppercase text-zinc-400 font-semibold">
-                            Tiempo
-                          </p>
-                          <p className="text-base font-black text-white font-mono">
-                            {formatDuration(elapsedSeconds)}
-                          </p>
+                          <p className="text-[10px] uppercase text-zinc-400 font-semibold">Tiempo</p>
+                          <p className="text-base font-black text-white font-mono">{formatDuration(elapsedSeconds)}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase text-zinc-400 font-semibold">
-                            Volumen Total
-                          </p>
+                          <p className="text-[10px] uppercase text-zinc-400 font-semibold">Volumen Total</p>
                           <p className="text-base font-black text-lime-400">
-                            {liveWorkoutStats.totalVolume}{' '}
-                            <span className="text-xs font-normal text-zinc-400">kg</span>
+                            {liveWorkoutStats.totalVolume} <span className="text-xs font-normal text-zinc-400">kg</span>
                           </p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase text-zinc-400 font-semibold">
-                            Series Listas
-                          </p>
+                          <p className="text-[10px] uppercase text-zinc-400 font-semibold">Series Listas</p>
                           <p className="text-base font-black text-sky-400">
                             {liveWorkoutStats.completedSets}/{liveWorkoutStats.totalSets}
                           </p>
                         </div>
                       </div>
 
-                      {/* Selector de tiempo de descanso directo en el panel de entreno */}
+                      {/* Selector de descanso general */}
                       <div className="pt-2 border-t border-zinc-800 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-zinc-400 font-semibold">
-                          ⏱️ Descanso al marcar ✓:
-                        </span>
+                        <span className="text-[11px] text-zinc-400 font-semibold">Descanso general:</span>
                         <div className="flex items-center gap-1">
                           {REST_PRESETS.map((preset) => (
                             <button
@@ -1329,20 +1376,12 @@
                               type="button"
                               onClick={() => {
                                 setDefaultRestSeconds(preset.seconds);
-                                // Actualizar el descanso de los ejercicios actuales
-                                setActiveWorkout((prev) => {
-                                  if (!prev) return prev;
-                                  return {
-                                    ...prev,
-                                    exercises: prev.exercises.map((ex) => ({
-                                      ...ex,
-                                      restSeconds: preset.seconds
-                                    }))
-                                  };
-                                });
-                                if (restTimer.isRunning) {
-                                  startRestTimer(preset.seconds, restTimer.exerciseName);
-                                }
+                                setActiveWorkout((prev) => ({
+                                  ...prev,
+                                  exercises: prev.exercises.map((ex) =>
+                                    ex.isSupersetWithNext ? ex : { ...ex, restSeconds: preset.seconds }
+                                  )
+                                }));
                               }}
                               className={`px-2 py-1 rounded-lg text-[11px] font-bold transition ${
                                 defaultRestSeconds === preset.seconds
@@ -1357,11 +1396,12 @@
                       </div>
                     </div>
 
-                    {/* Tarjetas de Ejercicios de la Rutina Activa */}
+                    {/* Tarjetas de ejercicios */}
                     <div className="space-y-4">
                       {activeWorkout.exercises.map((exerciseItem, exIndex) => {
                         const exInfo = getExerciseById(exerciseItem.exerciseId);
-                        const currentExRest = exerciseItem.restSeconds || defaultRestSeconds;
+                        const isSuperset = exerciseItem.isSupersetWithNext;
+                        const currentExRest = exerciseItem.restSeconds;
 
                         const exerciseVolume = exerciseItem.sets.reduce((acc, s) => {
                           const w = parseFloat(s.weight) || 0;
@@ -1372,14 +1412,25 @@
                         return (
                           <div
                             key={`${exerciseItem.exerciseId}_${exIndex}`}
-                            className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3.5 shadow-md"
+                            className={`rounded-2xl p-4 space-y-3.5 shadow-md border ${
+                              isSuperset
+                                ? 'bg-zinc-900 border-sky-500/80 ring-1 ring-sky-500/40'
+                                : 'bg-zinc-900 border-zinc-800'
+                            }`}
                           >
-                            {/* Cabecera del Ejercicio + Selector individual de descanso */}
+                            {/* Cabecera del Ejercicio */}
                             <div className="flex items-start justify-between gap-2">
                               <div>
-                                <h3 className="font-bold text-base text-sky-400 leading-snug">
-                                  {exIndex + 1}. {exInfo.name}
-                                </h3>
+                                <div className="flex items-center gap-2">
+                                  <h3 className="font-bold text-base text-sky-400 leading-snug">
+                                    {exIndex + 1}. {exInfo.name}
+                                  </h3>
+                                  {isSuperset && (
+                                    <span className="text-[10px] bg-sky-500 text-zinc-950 font-black px-2 py-0.5 rounded-full">
+                                      ⚡ SUPER-1 (0s)
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-[11px] text-zinc-400 mt-0.5">
                                   {exInfo.category} • {exInfo.equipment}
                                 </p>
@@ -1389,25 +1440,30 @@
                                 <span className="text-xs font-bold bg-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg">
                                   {Math.round(exerciseVolume * 10) / 10} kg
                                 </span>
-                                <select
-                                  value={currentExRest}
-                                  onChange={(e) =>
-                                    updateExerciseRestSeconds(exIndex, Number(e.target.value))
-                                  }
-                                  className="bg-zinc-950 border border-zinc-700 text-zinc-300 text-[11px] font-semibold rounded-lg px-2 py-1 outline-none"
-                                >
-                                  <option value={30}>⏱️ 30s</option>
-                                  <option value={45}>⏱️ 45s</option>
-                                  <option value={60}>⏱️ 60s</option>
-                                  <option value={90}>⏱️ 90s</option>
-                                  <option value={120}>⏱️ 120s (2m)</option>
-                                  <option value={150}>⏱️ 150s (2.5m)</option>
-                                  <option value={180}>⏱️ 180s (3m)</option>
-                                </select>
+                                {!isSuperset ? (
+                                  <select
+                                    value={currentExRest}
+                                    onChange={(e) =>
+                                      updateExerciseRestSeconds(exIndex, Number(e.target.value))
+                                    }
+                                    className="bg-zinc-950 border border-zinc-700 text-zinc-300 text-[11px] font-semibold rounded-lg px-2 py-1 outline-none"
+                                  >
+                                    <option value={30}>⏱️ 30s</option>
+                                    <option value={45}>⏱️ 45s</option>
+                                    <option value={60}>⏱️ 60s</option>
+                                    <option value={90}>⏱️ 90s</option>
+                                    <option value={120}>⏱️ 120s (2m)</option>
+                                    <option value={180}>⏱️ 180s (3m)</option>
+                                  </select>
+                                ) : (
+                                  <span className="text-[10px] text-sky-400 font-bold bg-sky-950/60 border border-sky-500/30 px-2 py-0.5 rounded-md">
+                                    Sin descanso
+                                  </span>
+                                )}
                               </div>
                             </div>
 
-                            {/* Encabezados de Columnas de Series */}
+                            {/* Cabeceras de columnas */}
                             <div className="grid grid-cols-12 gap-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400 px-1">
                               <div className="col-span-2 text-center">Serie</div>
                               <div className="col-span-4 text-center">Peso (kg)</div>
@@ -1415,13 +1471,10 @@
                               <div className="col-span-2 text-center">Hecho</div>
                             </div>
 
-                            {/* Filas de Series + Histórico en Vivo */}
+                            {/* Filas de series con precarga y autocompletado */}
                             <div className="space-y-3">
                               {exerciseItem.sets.map((setObj, setIdx) => {
-                                const prevHistory = getPreviousSessionSet(
-                                  exerciseItem.exerciseId,
-                                  setIdx
-                                );
+                                const prevHistory = getPreviousSessionSet(exerciseItem.exerciseId, setIdx);
 
                                 return (
                                   <div
@@ -1440,9 +1493,7 @@
                                         {exerciseItem.sets.length > 1 && (
                                           <button
                                             type="button"
-                                            onClick={() =>
-                                              removeSetFromExercise(exIndex, setIdx)
-                                            }
+                                            onClick={() => removeSetFromExercise(exIndex, setIdx)}
                                             className="text-[10px] text-zinc-500 hover:text-red-400 mt-1"
                                           >
                                             Borrar
@@ -1450,7 +1501,7 @@
                                         )}
                                       </div>
 
-                                      {/* Input Numérico de Peso (kg) */}
+                                      {/* Peso */}
                                       <div className="col-span-4">
                                         <input
                                           type="number"
@@ -1459,18 +1510,13 @@
                                           placeholder="0"
                                           value={setObj.weight}
                                           onChange={(e) =>
-                                            updateSetField(
-                                              exIndex,
-                                              setIdx,
-                                              'weight',
-                                              e.target.value
-                                            )
+                                            updateSetField(exIndex, setIdx, 'weight', e.target.value)
                                           }
                                           className="w-full h-12 bg-zinc-900 border border-zinc-700 focus:border-lime-400 rounded-xl text-center font-bold text-lg text-white outline-none"
                                         />
                                       </div>
 
-                                      {/* Input Numérico de Repeticiones */}
+                                      {/* Repeticiones */}
                                       <div className="col-span-4">
                                         <input
                                           type="number"
@@ -1479,60 +1525,42 @@
                                           placeholder="0"
                                           value={setObj.reps}
                                           onChange={(e) =>
-                                            updateSetField(
-                                              exIndex,
-                                              setIdx,
-                                              'reps',
-                                              e.target.value
-                                            )
+                                            updateSetField(exIndex, setIdx, 'reps', e.target.value)
                                           }
                                           className="w-full h-12 bg-zinc-900 border border-zinc-700 focus:border-lime-400 rounded-xl text-center font-bold text-lg text-white outline-none"
                                         />
                                       </div>
 
-                                      {/* Botón Grande Check de Serie Completada (Activa el Temporizador de Descanso) */}
+                                      {/* Check */}
                                       <div className="col-span-2 flex justify-center">
                                         <button
                                           type="button"
-                                          onClick={() =>
-                                            toggleSetCompleted(exIndex, setIdx)
-                                          }
+                                          onClick={() => toggleSetCompleted(exIndex, setIdx)}
                                           className={`w-12 h-12 rounded-xl font-black text-base flex items-center justify-center transition active:scale-90 ${
                                             setObj.completed
                                               ? 'bg-lime-400 text-zinc-950 shadow-md shadow-lime-400/20'
                                               : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
                                           }`}
-                                          title="Marcar serie como hecha e iniciar descanso"
                                         >
                                           ✓
                                         </button>
                                       </div>
                                     </div>
 
-                                    {/* Histórico en Vivo debajo del input */}
+                                    {/* Histórico tenue */}
                                     <div className="mt-2 pt-1.5 border-t border-zinc-800/60 flex items-center justify-between px-1">
                                       <span className="text-[11px] text-zinc-500">
                                         {prevHistory
-                                          ? `Sesión anterior (Serie ${setIdx + 1}): ${prevHistory.weight} kg × ${prevHistory.reps} reps`
-                                          : `Sesión anterior (Serie ${setIdx + 1}): Sin registro previo`}
+                                          ? `Sesión anterior: ${prevHistory.weight} kg × ${prevHistory.reps} reps`
+                                          : `Sin registro anterior para Serie ${setIdx + 1}`}
                                       </span>
 
                                       {prevHistory && (
                                         <button
                                           type="button"
                                           onClick={() => {
-                                            updateSetField(
-                                              exIndex,
-                                              setIdx,
-                                              'weight',
-                                              String(prevHistory.weight)
-                                            );
-                                            updateSetField(
-                                              exIndex,
-                                              setIdx,
-                                              'reps',
-                                              String(prevHistory.reps)
-                                            );
+                                            updateSetField(exIndex, setIdx, 'weight', String(prevHistory.weight));
+                                            updateSetField(exIndex, setIdx, 'reps', String(prevHistory.reps));
                                           }}
                                           className="text-[11px] text-zinc-400 hover:text-lime-400 underline"
                                         >
@@ -1545,20 +1573,18 @@
                               })}
                             </div>
 
-                            {/* Botón Añadir Serie (copia peso y reps de la serie anterior) */}
                             <button
                               type="button"
                               onClick={() => addSetToExercise(exIndex)}
                               className="w-full py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.99] transition text-zinc-200 font-bold text-xs tracking-wide"
                             >
-                              + Añadir Serie (Copiar Peso/Reps anterior)
+                              + Añadir Serie Extra
                             </button>
                           </div>
                         );
                       })}
                     </div>
 
-                    {/* Acciones adicionales de la sesión en curso */}
                     <div className="space-y-3 pt-2">
                       <button
                         type="button"
@@ -1589,25 +1615,17 @@
               </div>
             )}
 
-            {/* ========================================== */}
-            {/* VISTA 3: HISTORIAL Y VOLUMEN               */}
-            {/* ========================================== */}
+            {/* VISTA 3: HISTORIAL (CON BORRADO INDIVIDUAL) */}
             {activeTab === 'history' && (
               <div className="space-y-4">
                 <div>
-                  <h2 className="text-lg font-bold text-white">
-                    Historial de Entrenamientos
-                  </h2>
-                  <p className="text-xs text-zinc-400">
-                    Registro cronológico y tonelaje total movido (kg × reps)
-                  </p>
+                  <h2 className="text-lg font-bold text-white">Historial de Entrenamientos</h2>
+                  <p className="text-xs text-zinc-400">Consulta tus sesiones o elimina pruebas no realizadas</p>
                 </div>
 
                 {history.length === 0 ? (
                   <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center space-y-2">
-                    <p className="text-sm text-zinc-400">
-                      Todavía no has registrado entrenamientos finalizados.
-                    </p>
+                    <p className="text-sm text-zinc-400">No hay entrenamientos en el historial.</p>
                   </div>
                 ) : (
                   <div className="space-y-3.5">
@@ -1618,21 +1636,20 @@
                       >
                         <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-2.5">
                           <div>
-                            <h3 className="font-bold text-base text-white">
-                              {session.routineName}
-                            </h3>
-                            <p className="text-xs text-zinc-400">
-                              {formatDate(session.finishedAt)}
-                            </p>
+                            <h3 className="font-bold text-base text-white">{session.routineName}</h3>
+                            <p className="text-xs text-zinc-400">{formatDate(session.finishedAt)}</p>
                           </div>
-                          <div className="text-right">
-                            <span className="text-sm font-black text-lime-400 block">
+                          <div className="flex flex-col items-end gap-1">
+                            <span className="text-sm font-black text-lime-400">
                               {session.totalVolume} kg
                             </span>
-                            <span className="text-[11px] text-zinc-400">
-                              {formatDuration(session.durationSeconds || 0)} •{' '}
-                              {session.totalSets} series
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteHistorySession(session.id)}
+                              className="text-[11px] text-red-400 hover:text-red-300 font-semibold px-2 py-0.5 rounded bg-red-500/10 border border-red-500/30 mt-1"
+                            >
+                              🗑️ Borrar
+                            </button>
                           </div>
                         </div>
 
@@ -1641,19 +1658,14 @@
                             const exData = getExerciseById(exItem.exerciseId);
                             return (
                               <div key={idx} className="text-xs space-y-1">
-                                <p className="font-bold text-zinc-200">
-                                  {exData.name}
-                                </p>
+                                <p className="font-bold text-zinc-200">{exData.name}</p>
                                 <div className="flex flex-wrap gap-1.5">
                                   {exItem.sets.map((s, sIdx) => (
                                     <span
                                       key={sIdx}
                                       className="bg-zinc-950 border border-zinc-800 text-zinc-400 px-2 py-0.5 rounded-md"
                                     >
-                                      S{sIdx + 1}:{' '}
-                                      <strong className="text-zinc-200">
-                                        {s.weight}kg × {s.reps}
-                                      </strong>
+                                      S{sIdx + 1}: <strong className="text-zinc-200">{s.weight}kg × {s.reps}</strong>
                                     </span>
                                   ))}
                                 </div>
@@ -1668,56 +1680,19 @@
               </div>
             )}
 
-            {/* ========================================== */}
-            {/* VISTA 4: AJUSTES, MIGRACIÓN Y BACKUP       */}
-            {/* ========================================== */}
+            {/* VISTA 4: AJUSTES Y BACKUP */}
             {activeTab === 'settings' && (
               <div className="space-y-5">
                 <div>
-                  <h2 className="text-lg font-bold text-white">
-                    Ajustes y Respaldo de Datos
-                  </h2>
-                  <p className="text-xs text-zinc-400">
-                    Configura el descanso, pantalla activa y copias de seguridad JSON.
-                  </p>
+                  <h2 className="text-lg font-bold text-white">Ajustes y Respaldo</h2>
+                  <p className="text-xs text-zinc-400">Gestión de copias de seguridad en formato JSON</p>
                 </div>
 
-                {/* Estado de Pantalla Activa en iPhone */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-bold text-sm text-white">
-                        ☀️ Mantener pantalla encendida (iPhone)
-                      </h3>
-                      <p className="text-xs text-zinc-400 mt-0.5">
-                        {wakeLockSupported
-                          ? 'Se activa automáticamente al iniciar cualquier rutina.'
-                          : 'Requiere iOS 16.4+ y abrirse en Safari / Pantalla de inicio.'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => (wakeLockActive ? releaseWakeLock() : requestWakeLock(false))}
-                      className={`px-3.5 py-2 rounded-xl font-bold text-xs ${
-                        wakeLockActive
-                          ? 'bg-amber-400 text-zinc-950'
-                          : 'bg-zinc-800 text-zinc-200'
-                      }`}
-                    >
-                      {wakeLockActive ? 'Activado' : 'Activar'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Tarjeta de Backup & Migración */}
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-4">
                   <div className="space-y-1">
-                    <h3 className="font-bold text-sm text-white">
-                      Sistema de Migración y Backup LocalStorage
-                    </h3>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Guarda una copia de seguridad en tu dispositivo móvil o restaura un archivo{' '}
-                      <code className="text-lime-400">.json</code> exportado previamente.
+                    <h3 className="font-bold text-sm text-white">Copia de Seguridad Local</h3>
+                    <p className="text-xs text-zinc-400">
+                      Exporta o restaura tus rutinas con superseries y el historial completo.
                     </p>
                   </div>
 
@@ -1752,13 +1727,10 @@
             )}
           </main>
 
-          {/* ========================================== */}
-          {/* BARRA FLOTANTE DEL CONTADOR DE DESCANSO    */}
-          {/* ========================================== */}
+          {/* BARRA FLOTANTE DEL TEMPORIZADOR DE DESCANSO */}
           {restTimer.isRunning && (
             <div className="fixed bottom-[68px] left-1/2 -translate-x-1/2 w-full max-w-md z-40 px-3">
               <div className="bg-zinc-900/95 backdrop-blur-xl border-2 border-sky-400/70 rounded-2xl p-3 shadow-2xl space-y-2.5">
-                {/* Barra de progreso visual */}
                 <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-sky-400 transition-all duration-300"
@@ -1772,16 +1744,14 @@
                       ⏱️ TIEMPO DE DESCANSO
                     </span>
                     <p className="text-xs text-zinc-300 truncate max-w-[160px]">
-                      {restTimer.exerciseName || 'Recuperación entre series'}
+                      {restTimer.exerciseName || 'Recuperación'}
                     </p>
                   </div>
 
-                  {/* Cuenta atrás grande */}
                   <div className="text-2xl font-black font-mono text-white tracking-tight">
                     {formatDuration(restTimer.remainingSeconds)}
                   </div>
 
-                  {/* Controles rápidos: -15s, +15s, Omitir */}
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -1810,16 +1780,12 @@
             </div>
           )}
 
-          {/* ========================================== */}
-          {/* MODAL: AÑADIR EJERCICIO EN ENTRENO ACTIVO  */}
-          {/* ========================================== */}
+          {/* MODAL: AÑADIR EJERCICIO EN VIVO */}
           {showAddExerciseModal && (
             <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
               <div className="bg-zinc-900 border border-zinc-700 w-full max-w-md rounded-3xl p-4 max-h-[82vh] flex flex-col space-y-3">
                 <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5">
-                  <h3 className="font-bold text-base text-white">
-                    Añadir Ejercicio al Entreno
-                  </h3>
+                  <h3 className="font-bold text-base text-white">Añadir Ejercicio al Entreno</h3>
                   <button
                     onClick={() => setShowAddExerciseModal(false)}
                     className="text-zinc-400 hover:text-white text-sm font-bold px-2 py-1"
@@ -1827,7 +1793,6 @@
                     Cerrar ✕
                   </button>
                 </div>
-
                 <div className="overflow-y-auto space-y-2 pr-1">
                   {EXERCISE_DATABASE.map((ex) => (
                     <button
@@ -1847,16 +1812,13 @@
             </div>
           )}
 
-          {/* ========================================== */}
-          {/* MODAL DE ALERTAS APPLE WATCH               */}
-          {/* ========================================== */}
+          {/* MODAL DE ALERTAS APPLE WATCH */}
           {watchModal && (
             <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-5">
               <div className="bg-zinc-900 border-2 border-lime-400/80 rounded-3xl p-6 max-w-sm w-full text-center space-y-5 shadow-2xl">
                 <div className="w-16 h-16 rounded-2xl bg-zinc-800 mx-auto flex items-center justify-center text-3xl">
                   ⌚
                 </div>
-
                 <div className="space-y-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-widest text-lime-400">
                     Aviso de Sincronización
@@ -1865,24 +1827,18 @@
                     {watchModal.message}
                   </h3>
                 </div>
-
                 {watchModal.summary && (
                   <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-3.5 grid grid-cols-2 gap-2 text-center">
                     <div>
                       <p className="text-[11px] text-zinc-400">Volumen Total</p>
-                      <p className="text-lg font-black text-lime-400">
-                        {watchModal.summary.totalVolume} kg
-                      </p>
+                      <p className="text-lg font-black text-lime-400">{watchModal.summary.totalVolume} kg</p>
                     </div>
                     <div>
                       <p className="text-[11px] text-zinc-400">Series Totales</p>
-                      <p className="text-lg font-black text-sky-400">
-                        {watchModal.summary.totalSets}
-                      </p>
+                      <p className="text-lg font-black text-sky-400">{watchModal.summary.totalSets}</p>
                     </div>
                   </div>
                 )}
-
                 <button
                   onClick={() => setWatchModal(null)}
                   className="w-full py-4 rounded-2xl bg-lime-400 hover:bg-lime-300 text-zinc-950 font-black text-base shadow-lg shadow-lime-400/20"
@@ -1893,9 +1849,7 @@
             </div>
           )}
 
-          {/* ========================================== */}
-          {/* BARRA DE NAVEGACIÓN INFERIOR               */}
-          {/* ========================================== */}
+          {/* NAVEGACIÓN INFERIOR */}
           <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 bg-zinc-950/95 backdrop-blur-lg border-t border-zinc-800 px-2 py-2 grid grid-cols-4 gap-1">
             <button
               onClick={() => {
@@ -1903,9 +1857,7 @@
                 setActiveTab('routines');
               }}
               className={`flex flex-col items-center justify-center py-2 rounded-xl transition ${
-                activeTab === 'routines'
-                  ? 'text-lime-400 bg-zinc-900'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                activeTab === 'routines' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <span className="text-lg leading-none">📋</span>
@@ -1915,9 +1867,7 @@
             <button
               onClick={() => setActiveTab('workout')}
               className={`flex flex-col items-center justify-center py-2 rounded-xl transition relative ${
-                activeTab === 'workout'
-                  ? 'text-lime-400 bg-zinc-900'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                activeTab === 'workout' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {activeWorkout && (
@@ -1930,9 +1880,7 @@
             <button
               onClick={() => setActiveTab('history')}
               className={`flex flex-col items-center justify-center py-2 rounded-xl transition ${
-                activeTab === 'history'
-                  ? 'text-lime-400 bg-zinc-900'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                activeTab === 'history' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <span className="text-lg leading-none">📈</span>
@@ -1942,9 +1890,7 @@
             <button
               onClick={() => setActiveTab('settings')}
               className={`flex flex-col items-center justify-center py-2 rounded-xl transition ${
-                activeTab === 'settings'
-                  ? 'text-lime-400 bg-zinc-900'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                activeTab === 'settings' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <span className="text-lg leading-none">⚙️</span>
