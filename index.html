@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v2.7 — Fuerza & Recuperación</title>
+  <title>PulseLift v2.8 — Fuerza & Recuperación</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -220,7 +220,7 @@
       { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
       { id: 'upp_8', name: 'Jalón de Tríceps con Cuerda en Polea Alta', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
 
-      // Movilidad y Recuperación (Rodillo/Estiramientos) -> Unilaterales por pierna/lado salvo Mariposa
+      // Movilidad y Recuperación (Rodillo/Estiramientos)
       { id: 'mob_1', name: 'Estiramiento Flexor de Cadera Arrodillado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
       { id: 'mob_2', name: 'Rodillo Foam en Cuádriceps (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
       { id: 'mob_3', name: 'Estiramiento Glúteo en 4 (Tumbado)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
@@ -250,7 +250,6 @@
       MIGRATED_V27: 'pulselift_migrated_v27'
     };
 
-    // LAS 3 RUTINAS OFICIALES CON UNILATERALIDAD ACTIVADA (IZQ + DER)
     const DEFAULT_ROUTINES = [
       {
         id: 'rutina_1_post_plio',
@@ -362,6 +361,7 @@
         if (Array.isArray(r.exerciseConfigs)) {
           return {
             ...r,
+            subtitle: r.subtitle || '',
             exerciseConfigs: r.exerciseConfigs.map((cfg) => {
               const exInfo = getExerciseById(cfg.exerciseId);
               return {
@@ -381,6 +381,7 @@
         return {
           id: r.id || 'routine_' + Date.now(),
           name: r.name || 'Rutina',
+          subtitle: r.subtitle || '',
           exerciseConfigs: ids.map((id) => {
             const exInfo = getExerciseById(id);
             return {
@@ -399,7 +400,6 @@
       });
     };
 
-    // Expande las series si el ejercicio es Unilateral (por cada serie crea IZQ y DER)
     const buildSetsForExercise = (exId, targetSetsCount, isTimed, isUnilateral, defaultSecs, fallbackReps, getPrevFn) => {
       const setsArray = [];
       if (isUnilateral) {
@@ -544,6 +544,7 @@
       const [isCreatingRoutine, setIsCreatingRoutine] = useState(false);
       const [editingRoutineId, setEditingRoutineId] = useState(null);
       const [newRoutineName, setNewRoutineName] = useState('');
+      const [newRoutineSubtitle, setNewRoutineSubtitle] = useState('');
       const [routineConfigs, setRoutineConfigs] = useState([]);
       const [categoryFilter, setCategoryFilter] = useState('Todas');
       const [searchQuery, setSearchQuery] = useState('');
@@ -769,7 +770,6 @@
 
           const exInfo = getExerciseById(targetEx.exerciseId);
 
-          // Si acaba de terminar la pierna IZQUIERDA, damos 10s de transición para cambiar a la DERECHA
           if (targetSet.side === 'IZQ') {
             startRestTimer(10, `🦵 Cambio a pierna DERECHA (${targetSet.pairNum} DER)`);
             showToast(`🦵 ¡Lado IZQ listo! Cambia a pierna DERECHA (${targetSet.pairNum} DER)`);
@@ -882,17 +882,19 @@
       }, [history]);
 
       // ==========================================
-      // 9. EDITOR DE RUTINAS
+      // 9. EDITOR DE RUTINAS (CON CAMPO DE NOTAS 📌 EDITABLE)
       // ==========================================
       const openCreateRoutine = (routineToEdit = null) => {
         if (routineToEdit) {
           const normalized = normalizeRoutinesList([routineToEdit])[0];
           setEditingRoutineId(normalized.id);
           setNewRoutineName(normalized.name);
+          setNewRoutineSubtitle(normalized.subtitle || '');
           setRoutineConfigs(normalized.exerciseConfigs);
         } else {
           setEditingRoutineId(null);
           setNewRoutineName('');
+          setNewRoutineSubtitle('');
           setRoutineConfigs([]);
         }
         setCategoryFilter('Todas');
@@ -957,6 +959,15 @@
         );
       };
 
+      // Nuevo: Actualizar la nota 📌 de un ejercicio en el editor de rutinas
+      const updateConfigNote = (exerciseId, noteText) => {
+        setRoutineConfigs((prev) =>
+          prev.map((c) =>
+            c.exerciseId === exerciseId ? { ...c, note: noteText } : c
+          )
+        );
+      };
+
       const toggleSupersetByExerciseId = (exerciseId) => {
         setRoutineConfigs((prev) =>
           prev.map((c) =>
@@ -999,22 +1010,28 @@
           isSupersetWithNext: idx === routineConfigs.length - 1 ? false : Boolean(cfg.isSupersetWithNext),
           isTimed: Boolean(cfg.isTimed),
           targetSeconds: Number(cfg.targetSeconds) || 30,
-          note: cfg.note || ''
+          note: (cfg.note || '').trim()
         }));
 
         if (editingRoutineId) {
           setRoutines((prev) =>
             prev.map((r) =>
               r.id === editingRoutineId
-                ? { ...r, name: newRoutineName.trim(), exerciseConfigs: cleanedConfigs }
+                ? {
+                    ...r,
+                    name: newRoutineName.trim(),
+                    subtitle: newRoutineSubtitle.trim(),
+                    exerciseConfigs: cleanedConfigs
+                  }
                 : r
             )
           );
-          showToast('Rutina actualizada correctamente');
+          showToast('Rutina y notas actualizadas');
         } else {
           const created = {
             id: 'routine_' + Date.now(),
             name: newRoutineName.trim(),
+            subtitle: newRoutineSubtitle.trim(),
             exerciseConfigs: cleanedConfigs,
             createdAt: new Date().toISOString()
           };
@@ -1040,7 +1057,7 @@
           );
           return [...DEFAULT_ROUTINES, ...customOnly];
         });
-        showToast('✅ Las 3 rutinas oficiales con Izq/Der se han restaurado');
+        showToast('✅ Las 3 rutinas oficiales se han restaurado');
       };
 
       const handleDeleteHistorySession = (sessionId) => {
@@ -1121,6 +1138,35 @@
         });
       };
 
+      // Nuevo: Editar la nota 📌 directamente durante el entrenamiento y sincronizarla con la rutina guardada
+      const updateLiveExerciseNote = (exerciseIndex, noteText) => {
+        setActiveWorkout((prev) => {
+          if (!prev) return prev;
+          const targetExId = prev.exercises[exerciseIndex]?.exerciseId;
+          const parentRoutineId = prev.routineId;
+
+          // Guardar también en la rutina original para que quede fija para futuros entrenos
+          if (parentRoutineId && targetExId) {
+            setRoutines((prevRoutines) =>
+              prevRoutines.map((r) => {
+                if (r.id !== parentRoutineId) return r;
+                return {
+                  ...r,
+                  exerciseConfigs: (r.exerciseConfigs || []).map((cfg) =>
+                    cfg.exerciseId === targetExId ? { ...cfg, note: noteText } : cfg
+                  )
+                };
+              })
+            );
+          }
+
+          const updatedExercises = prev.exercises.map((item, eIdx) =>
+            eIdx === exerciseIndex ? { ...item, note: noteText } : item
+          );
+          return { ...prev, exercises: updatedExercises };
+        });
+      };
+
       const updateExerciseRestSeconds = (exerciseIndex, seconds) => {
         const secs = Number(seconds);
         setActiveWorkout((prev) => {
@@ -1170,7 +1216,6 @@
         });
       };
 
-      // Permite alternar entre Bilateral y Unilateral (Izq/Der) durante el entreno
       const toggleLiveUnilateralMode = (exerciseIndex) => {
         setActiveWorkout((prev) => {
           if (!prev) return prev;
@@ -1249,7 +1294,6 @@
 
         if (willBeCompleted && targetEx && targetSet) {
           const exInfo = getExerciseById(targetEx.exerciseId);
-          // Si acaba de marcar la pierna IZQ, transición rápida de 10s para cambiar a la DER
           if (targetSet.side === 'IZQ') {
             startRestTimer(10, `🦵 Cambia a pierna DERECHA (${targetSet.pairNum} DER)`);
             showToast(`🦵 Lado IZQ hecho → Haz ahora el lado DERECHO (${targetSet.pairNum} DER)`);
@@ -1266,7 +1310,6 @@
         }
       };
 
-      // Si el ejercicio es unilateral, "+ Añadir Serie Extra" añade el par completo (IZQ + DER)
       const addSetToExercise = (exerciseIndex) => {
         setActiveWorkout((prev) => {
           if (!prev) return prev;
@@ -1429,6 +1472,7 @@
             exerciseId: ex.exerciseId,
             isTimed: Boolean(ex.isTimed),
             isUnilateral: Boolean(ex.isUnilateral),
+            note: ex.note || '',
             sets: validSets
           };
         });
@@ -1477,7 +1521,7 @@
         const totalHistoricalVolume = history.reduce((acc, s) => acc + (Number(s.totalVolume) || 0), 0);
         const backupPayload = {
           app: 'PulseLift PWA',
-          version: '2.7.0',
+          version: '2.8.0',
           exportedAt: new Date().toISOString(),
           metrics: {
             totalSessions: history.length,
@@ -1603,7 +1647,7 @@
                   PulseLift
                 </h1>
                 <span className="text-[9px] font-black bg-lime-400/20 text-lime-400 border border-lime-400/40 px-1 py-0.5 rounded shrink-0">
-                  v2.7
+                  v2.8
                 </span>
               </div>
             </div>
@@ -1661,7 +1705,7 @@
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="text-base font-bold text-white">Mis Rutinas</h2>
-                    <p className="text-[11px] text-zinc-400 truncate">Series desglosadas por pierna (Izq/Der)</p>
+                    <p className="text-[11px] text-zinc-400 truncate">Notas 📌 editables por ejercicio</p>
                   </div>
                   <button
                     onClick={() => openCreateRoutine(null)}
@@ -1753,7 +1797,7 @@
                                   </div>
                                 </div>
                                 {cfg.note && (
-                                  <span className="text-[10px] text-amber-300/90">
+                                  <span className="text-[10px] text-amber-300/95 font-medium leading-snug mt-0.5">
                                     📌 {cfg.note}
                                   </span>
                                 )}
@@ -1776,10 +1820,10 @@
               </div>
             )}
 
-            {/* SUB-VISTA: CREAR / EDITAR RUTINA */}
+            {/* SUB-VISTA: CREAR / EDITAR RUTINA (CON NOTA 📌 EDITABLE EN CADA EJERCICIO) */}
             {activeTab === 'routines' && isCreatingRoutine && (
               <div className="space-y-3.5">
-                <div className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2">
+                <div className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 sticky top-[52px] z-20">
                   <button
                     onClick={() => setIsCreatingRoutine(false)}
                     className="text-xs text-zinc-400 font-semibold"
@@ -1791,23 +1835,37 @@
                   </h2>
                   <button
                     onClick={handleSaveRoutine}
-                    className="bg-lime-400 text-zinc-950 font-black text-xs px-3 py-1.5 rounded-lg"
+                    className="bg-lime-400 text-zinc-950 font-black text-xs px-3 py-1.5 rounded-lg shadow"
                   >
                     Guardar ({routineConfigs.length})
                   </button>
                 </div>
 
-                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3">
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
-                    Nombre de la Rutina
-                  </label>
-                  <input
-                    type="text"
-                    value={newRoutineName}
-                    onChange={(e) => setNewRoutineName(e.target.value)}
-                    placeholder="Ej. Fuerza Pierna + Rodillo"
-                    className="w-full bg-zinc-950 border border-zinc-700 focus:border-lime-400 rounded-lg px-3 py-2 text-sm text-white outline-none"
-                  />
+                <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-3 space-y-2.5">
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
+                      Nombre de la Rutina
+                    </label>
+                    <input
+                      type="text"
+                      value={newRoutineName}
+                      onChange={(e) => setNewRoutineName(e.target.value)}
+                      placeholder="Ej. Full body y pliometría"
+                      className="w-full bg-zinc-950 border border-zinc-700 focus:border-lime-400 rounded-lg px-3 py-2 text-sm text-white outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
+                      Subtítulo / Momento de la rutina (Opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={newRoutineSubtitle}
+                      onChange={(e) => setNewRoutineSubtitle(e.target.value)}
+                      placeholder="Ej. Hacer tras pliometría / Sábado o domingo..."
+                      className="w-full bg-zinc-950 border border-zinc-800 focus:border-lime-400 rounded-lg px-3 py-1.5 text-xs text-lime-300 outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-2">
@@ -1896,7 +1954,21 @@
                         </div>
 
                         {isSelected && cfg && (
-                          <div className="mt-2.5 pt-2.5 border-t border-zinc-800/90 space-y-2">
+                          <div className="mt-2.5 pt-2.5 border-t border-zinc-800/90 space-y-2.5">
+                            {/* CAMPO DE NOTA 📌 EDITABLE */}
+                            <div>
+                              <label className="block text-[10px] font-bold text-amber-300 mb-1">
+                                📌 Nota / Repeticiones / Agarre / Pauta:
+                              </label>
+                              <input
+                                type="text"
+                                value={cfg.note || ''}
+                                onChange={(e) => updateConfigNote(ex.id, e.target.value)}
+                                placeholder="Ej: 3x10-12 reps, agarre neutro, pausa 1s arriba..."
+                                className="w-full bg-zinc-950 border border-amber-500/40 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-amber-200 placeholder-zinc-600 outline-none"
+                              />
+                            </div>
+
                             <div className="flex items-center justify-between gap-1.5 flex-wrap">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[11px] font-bold text-zinc-300">
@@ -1923,7 +1995,6 @@
                                 </div>
                               </div>
 
-                              {/* Activar/desactivar desglose Izq/Der */}
                               <button
                                 type="button"
                                 onClick={() => toggleConfigUnilateral(ex.id)}
@@ -1949,6 +2020,25 @@
                               >
                                 {cfg.isTimed ? '⏳ Tiempo' : '🔢 Reps'}
                               </button>
+
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => moveExerciseOrder(ex.id, -1)}
+                                  disabled={selectedIdx === 0}
+                                  className="px-2 py-1 rounded bg-zinc-800 disabled:opacity-30 text-xs font-bold"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => moveExerciseOrder(ex.id, 1)}
+                                  disabled={selectedIdx === routineConfigs.length - 1}
+                                  className="px-2 py-1 rounded bg-zinc-800 disabled:opacity-30 text-xs font-bold"
+                                >
+                                  ↓
+                                </button>
+                              </div>
                             </div>
 
                             {cfg.isTimed && (
@@ -2000,14 +2090,14 @@
 
                 <button
                   onClick={handleSaveRoutine}
-                  className="w-full py-3.5 rounded-xl bg-lime-400 text-zinc-950 font-black text-sm"
+                  className="w-full py-3.5 rounded-xl bg-lime-400 text-zinc-950 font-black text-sm shadow-lg"
                 >
                   Guardar Rutina ({routineConfigs.length} ejercicios)
                 </button>
               </div>
             )}
 
-            {/* VISTA 2: ENTRENAMIENTO EN VIVO */}
+            {/* VISTA 2: ENTRENAMIENTO EN VIVO (CON NOTA 📌 VISIBLE Y EDITABLE EN VIVO) */}
             {activeTab === 'workout' && (
               <div>
                 {!activeWorkout ? (
@@ -2119,11 +2209,17 @@
                                 </span>
                               </div>
 
-                              {exerciseItem.note && (
-                                <p className="text-[11px] text-amber-300 font-semibold bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded-lg">
-                                  📌 {exerciseItem.note}
-                                </p>
-                              )}
+                              {/* CAJA DE NOTA 📌 SIEMPRE VISIBLE Y EDITABLE DURANTE EL ENTRENO */}
+                              <div className="flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
+                                <span className="text-xs shrink-0">📌</span>
+                                <input
+                                  type="text"
+                                  value={exerciseItem.note || ''}
+                                  onChange={(e) => updateLiveExerciseNote(exIndex, e.target.value)}
+                                  placeholder="Añadir nota (reps, agarre, altura polea...)"
+                                  className="w-full bg-transparent text-[11px] font-semibold text-amber-300 placeholder-amber-300/40 outline-none"
+                                />
+                              </div>
 
                               <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <div className="flex flex-wrap items-center gap-1">
@@ -2497,6 +2593,9 @@
                             return (
                               <div key={idx} className="text-[11px] space-y-0.5">
                                 <p className="font-bold text-zinc-200 truncate">{exData.name}</p>
+                                {exItem.note && (
+                                  <p className="text-[10px] text-amber-300/80">📌 {exItem.note}</p>
+                                )}
                                 <div className="flex flex-wrap gap-1">
                                   {exItem.sets?.map((s, sIdx) => {
                                     const label = s.side
@@ -2532,7 +2631,7 @@
                 <div>
                   <h2 className="text-base font-bold text-white">Ajustes y Respaldo</h2>
                   <p className="text-[11px] text-zinc-400">
-                    Versión 2.7 — Series Unilaterales (Izq/Der) + Audio Compatible con Música
+                    Versión 2.8 — Notas 📌 Editables + Series Izq/Der + Audio Compatible
                   </p>
                 </div>
 
@@ -2605,7 +2704,7 @@
                     onClick={forceAppReload}
                     className="w-full py-2.5 rounded-xl bg-zinc-800 text-zinc-200 font-bold text-xs"
                   >
-                    🔄 Forzar recarga de última versión (v2.7)
+                    🔄 Forzar recarga de última versión (v2.8)
                   </button>
                 </div>
               </div>
