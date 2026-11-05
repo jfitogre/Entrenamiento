@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v2.5 — Fuerza & Recuperación</title>
+  <title>PulseLift v2.7 — Fuerza & Recuperación</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -76,231 +76,160 @@
   </style>
 </head>
 <body class="bg-zinc-950 text-zinc-100 antialiased selection:bg-lime-400 selection:text-zinc-950">
-  <audio id="ios-alarm-player" playsinline preload="auto" style="display:none;"></audio>
-  <audio id="ios-keepalive-player" playsinline loop preload="auto" style="display:none;"></audio>
-
   <div id="root"></div>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
     // ==========================================
-    // 1. MOTOR DE AUDIO PARA IPHONE Y PC (WAV + KEEP-ALIVE + VOZ)
+    // 1. MOTOR DE AUDIO "AMBIENT" (NO CORTA MÚSICA NI PODCASTS EN IPHONE)
     // ==========================================
-    const buildWavBase64 = (mode) => {
-      const sampleRate = 22050;
-      const duration = mode === 'silence' ? 1.0 : 0.95;
-      const numSamples = Math.floor(sampleRate * duration);
-      const buffer = new ArrayBuffer(44 + numSamples * 2);
-      const view = new DataView(buffer);
-
-      const writeStr = (offset, str) => {
-        for (let i = 0; i < str.length; i++) {
-          view.setUint8(offset + i, str.charCodeAt(i));
-        }
-      };
-
-      writeStr(0, 'RIFF');
-      view.setUint32(4, 36 + numSamples * 2, true);
-      writeStr(8, 'WAVE');
-      writeStr(12, 'fmt ');
-      view.setUint32(16, 16, true);
-      view.setUint16(20, 1, true);
-      view.setUint16(22, 1, true);
-      view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * 2, true);
-      view.setUint16(32, 2, true);
-      view.setUint16(34, 16, true);
-      writeStr(36, 'data');
-      view.setUint32(40, numSamples * 2, true);
-
-      for (let i = 0; i < numSamples; i++) {
-        if (mode === 'silence') {
-          view.setInt16(44 + i * 2, i % 2 === 0 ? 1 : -1, true);
-        } else if (mode === 'tick') {
-          const t = i / sampleRate;
-          if (t < 0.12) {
-            const val = Math.sin(2 * Math.PI * 880 * t) * 0.65;
-            view.setInt16(44 + i * 2, val * 32767, true);
-          } else {
-            view.setInt16(44 + i * 2, 0, true);
-          }
-        } else {
-          const t = i / sampleRate;
-          let sample = 0;
-          const pulses = [
-            { s: 0.0, e: 0.16, f: 1046.5 },
-            { s: 0.20, e: 0.36, f: 1046.5 },
-            { s: 0.40, e: 0.56, f: 1046.5 },
-            { s: 0.60, e: 0.92, f: 1318.5 }
-          ];
-          for (let p = 0; p < pulses.length; p++) {
-            if (t >= pulses[p].s && t <= pulses[p].e) {
-              const raw = Math.sin(2 * Math.PI * pulses[p].f * t);
-              sample = raw >= 0 ? 0.85 : -0.85;
-              break;
-            }
-          }
-          view.setInt16(44 + i * 2, sample * 32767, true);
-        }
-      }
-
-      const bytes = new Uint8Array(buffer);
-      let binary = '';
-      for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
-      }
-      return 'data:audio/wav;base64,' + window.btoa(binary);
-    };
-
-    let SOUND_URIS = null;
-    const getSoundUris = () => {
-      if (!SOUND_URIS) {
-        SOUND_URIS = {
-          silence: buildWavBase64('silence'),
-          tick: buildWavBase64('tick'),
-          alarm: buildWavBase64('alarm')
-        };
-      }
-      return SOUND_URIS;
-    };
-
     let sharedAudioCtx = null;
+    let keepAliveOsc = null;
+    let keepAliveGain = null;
+
+    const setAmbientAudioSession = () => {
+      try {
+        if (navigator.audioSession) {
+          navigator.audioSession.type = 'ambient';
+        }
+      } catch (e) {}
+    };
 
     const startAudioKeepAlive = () => {
       try {
-        const uris = getSoundUris();
-        if (navigator.audioSession) {
-          navigator.audioSession.type = 'playback';
-        }
-        const keepAliveEl = document.getElementById('ios-keepalive-player');
-        if (keepAliveEl) {
-          if (!keepAliveEl.src) keepAliveEl.src = uris.silence;
-          keepAliveEl.volume = 0.01;
-          keepAliveEl.play().catch(() => {});
-        }
-        const alarmEl = document.getElementById('ios-alarm-player');
-        if (alarmEl && !alarmEl.src) {
-          alarmEl.src = uris.alarm;
-          alarmEl.load();
-        }
+        setAmbientAudioSession();
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-          if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+        if (!AudioCtx) return;
+
+        if (!sharedAudioCtx) {
+          sharedAudioCtx = new AudioCtx();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume();
+        }
+
+        if (!keepAliveOsc) {
+          keepAliveOsc = sharedAudioCtx.createOscillator();
+          keepAliveGain = sharedAudioCtx.createGain();
+          keepAliveOsc.type = 'sine';
+          keepAliveOsc.frequency.setValueAtTime(1, sharedAudioCtx.currentTime);
+          keepAliveGain.gain.setValueAtTime(0.00001, sharedAudioCtx.currentTime);
+          keepAliveOsc.connect(keepAliveGain);
+          keepAliveGain.connect(sharedAudioCtx.destination);
+          keepAliveOsc.start();
         }
       } catch (e) {}
     };
 
     const stopAudioKeepAlive = () => {
       try {
-        const keepAliveEl = document.getElementById('ios-keepalive-player');
-        if (keepAliveEl) {
-          keepAliveEl.pause();
+        if (keepAliveOsc) {
+          keepAliveOsc.stop();
+          keepAliveOsc.disconnect();
+          keepAliveOsc = null;
+        }
+        if (keepAliveGain) {
+          keepAliveGain.disconnect();
+          keepAliveGain = null;
         }
       } catch (e) {}
     };
 
-    const triggerSoundAlert = (type = 'alarm', voiceText = '') => {
+    const triggerSoundAlert = (type = 'alarm') => {
       try {
-        const uris = getSoundUris();
-        if (navigator.audioSession) {
-          navigator.audioSession.type = 'playback';
-        }
-
-        const alarmEl = document.getElementById('ios-alarm-player');
-        if (alarmEl) {
-          alarmEl.pause();
-          alarmEl.src = type === 'tick' ? uris.tick : uris.alarm;
-          alarmEl.volume = 1.0;
-          alarmEl.currentTime = 0;
-          alarmEl.play().catch(() => {});
-        }
-
+        setAmbientAudioSession();
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) {
-          if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-          if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
-          const now = sharedAudioCtx.currentTime;
+        if (!AudioCtx) return;
 
-          if (type === 'tick') {
+        if (!sharedAudioCtx) {
+          sharedAudioCtx = new AudioCtx();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume();
+        }
+
+        const now = sharedAudioCtx.currentTime;
+
+        if (type === 'tick') {
+          const osc = sharedAudioCtx.createOscillator();
+          const gain = sharedAudioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(880, now);
+          gain.gain.setValueAtTime(0.35, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain);
+          gain.connect(sharedAudioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else {
+          const pulses = [
+            { f: 1046.5, d: 0.0, l: 0.14 },
+            { f: 1046.5, d: 0.18, l: 0.14 },
+            { f: 1046.5, d: 0.36, l: 0.14 },
+            { f: 1318.5, d: 0.54, l: 0.32 }
+          ];
+          pulses.forEach((p) => {
             const osc = sharedAudioCtx.createOscillator();
             const gain = sharedAudioCtx.createGain();
-            osc.type = 'square';
-            osc.frequency.setValueAtTime(880, now);
-            gain.gain.setValueAtTime(0.35, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(p.f, now + p.d);
+            gain.gain.setValueAtTime(0.55, now + p.d);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + p.d + p.l);
             osc.connect(gain);
             gain.connect(sharedAudioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.12);
-          } else {
-            const notes = [1046.5, 1046.5, 1318.5];
-            notes.forEach((freq, idx) => {
-              const osc = sharedAudioCtx.createOscillator();
-              const gain = sharedAudioCtx.createGain();
-              osc.type = 'square';
-              osc.frequency.setValueAtTime(freq, now + idx * 0.18);
-              gain.gain.setValueAtTime(0.45, now + idx * 0.18);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.18 + 0.15);
-              osc.connect(gain);
-              gain.connect(sharedAudioCtx.destination);
-              osc.start(now + idx * 0.18);
-              osc.stop(now + idx * 0.18 + 0.16);
-            });
-          }
-        }
-
-        if (voiceText && 'speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(voiceText);
-          utter.lang = 'es-ES';
-          utter.rate = 1.15;
-          utter.volume = 1.0;
-          window.speechSynthesis.speak(utter);
+            osc.start(now + p.d);
+            osc.stop(now + p.d + p.l + 0.02);
+          });
         }
       } catch (e) {}
     };
 
     // ==========================================
-    // 2. BASE DE DATOS DE EJERCICIOS
+    // 2. BASE DE DATOS DE EJERCICIOS (ESPAÑOL + UNILATERAL POR PIERNA)
     // ==========================================
     const EXERCISE_DATABASE = [
-      { id: 'plyo_1', name: 'Soccer Taps', category: 'Pliometría y Carrera', equipment: 'Peso Corporal / Escalón', isTimed: true, defaultDuration: 30 },
-      { id: 'plyo_2', name: 'Out-Out-Ins-Ins with Band', category: 'Pliometría y Carrera', equipment: 'Bandas', isTimed: true, defaultDuration: 30 },
-      { id: 'plyo_3', name: 'Out ins off step banded', category: 'Pliometría y Carrera', equipment: 'Bandas / Escalón', isTimed: true, defaultDuration: 30 },
-      { id: 'plyo_4', name: 'Single Leg Crossover Hops', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false },
-      { id: 'plyo_5', name: 'Single leg forward hops', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false },
-      { id: 'plyo_6', name: 'Double Leg Hops Laterales', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false },
-      { id: 'plyo_7', name: '3 Directions Hops', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false },
-      { id: 'plyo_8', name: 'Alternating Single Leg Hops', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false },
-      { id: 'plyo_9', name: 'Escaladores', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30 },
-      { id: 'plyo_10', name: 'Box Jump - Down', category: 'Pliometría y Carrera', equipment: 'Banco / Cajón', isTimed: false },
+      // Pliometría y Carrera
+      { id: 'plyo_1', name: 'Toques Rápidos al Escalón (Soccer Taps)', category: 'Pliometría y Carrera', equipment: 'Escalón / Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
+      { id: 'plyo_2', name: 'Pasos Rápidos Dentro-Fuera con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas', isTimed: true, defaultDuration: 30, isUnilateral: false },
+      { id: 'plyo_3', name: 'Saltos Dentro-Fuera desde Escalón con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas / Escalón', isTimed: true, defaultDuration: 30, isUnilateral: false },
+      { id: 'plyo_4', name: 'Saltos Laterales Cruzados a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
+      { id: 'plyo_5', name: 'Saltos hacia Delante a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
+      { id: 'plyo_6', name: 'Saltos Laterales con 2 Piernas', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
+      { id: 'plyo_7', name: 'Saltos en 3 Direcciones a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
+      { id: 'plyo_8', name: 'Saltos Alternos a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
+      { id: 'plyo_9', name: 'Escaladores', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
+      { id: 'plyo_10', name: 'Salto al Cajón con Bajada Controlada', category: 'Pliometría y Carrera', equipment: 'Banco / Cajón', isTimed: false, isUnilateral: false },
 
-      { id: 'low_1', name: 'Bodyweight Squat', category: 'Fuerza Inferior', equipment: 'Peso Corporal', isTimed: false },
-      { id: 'low_2', name: 'Sidelying Abduction / Single Leg Raises', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Banda', isTimed: false },
-      { id: 'low_3', name: 'Sentadilla Búlgara (Mancuernas)', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false },
-      { id: 'low_4', name: 'Peso Muerto Rumano a una pierna (SL RDL)', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false },
-      { id: 'low_5', name: 'Elevación de Gemelos', category: 'Fuerza Inferior', equipment: 'Mancuernas / Peso Corporal', isTimed: false },
-      { id: 'low_6', name: 'Hip Flexor march', category: 'Fuerza Inferior', equipment: 'Bandas / Polea Baja', isTimed: false },
+      // Fuerza Inferior
+      { id: 'low_1', name: 'Sentadilla con Peso Corporal (Controlada)', category: 'Fuerza Inferior', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
+      { id: 'low_2', name: 'Elevación Lateral de Pierna Tumbado', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Banda', isTimed: false, isUnilateral: true },
+      { id: 'low_3', name: 'Sentadilla Búlgara / Split Squat', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
+      { id: 'low_4', name: 'Peso Muerto Rumano a 1 Pierna (SL RDL)', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
+      { id: 'low_5', name: 'Elevación de Gemelos', category: 'Fuerza Inferior', equipment: 'Mancuernas / Peso Corporal', isTimed: false, isUnilateral: false },
+      { id: 'low_6', name: 'Marcha de Flexor de Cadera con Banda', category: 'Fuerza Inferior', equipment: 'Bandas / Polea Baja', isTimed: false, isUnilateral: true },
+      { id: 'low_7', name: 'Puente de Glúteos (1s pausa arriba)', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Esterilla', isTimed: false, isUnilateral: false },
 
-      { id: 'upp_1', name: 'Dominada', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false },
-      { id: 'upp_2', name: 'Dominada Supina', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false },
-      { id: 'upp_3', name: 'Flexiones (Con Peso Añadido)', category: 'Fuerza Superior', equipment: 'Lastre / Chaleco', isTimed: false },
-      { id: 'upp_4', name: 'Press de Banca (Mancuernas)', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false },
-      { id: 'upp_5', name: 'Remo Sentado con Cable', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false },
-      { id: 'upp_6', name: 'Elevación Lateral (Cable)', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false },
-      { id: 'upp_7', name: 'Curl de Bíceps (Cable)', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false },
-      { id: 'upp_8', name: 'Jalón de tríceps con cuerda', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false },
+      // Fuerza Superior
+      { id: 'upp_1', name: 'Dominadas (Agarre Prono)', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
+      { id: 'upp_2', name: 'Dominadas Supinas (Bíceps)', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
+      { id: 'upp_3', name: 'Flexiones de Pecho (Con Peso Añadido)', category: 'Fuerza Superior', equipment: 'Lastre / Chaleco', isTimed: false, isUnilateral: false },
+      { id: 'upp_4', name: 'Press de Banca con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas / Banco', isTimed: false, isUnilateral: false },
+      { id: 'upp_5', name: 'Remo Sentado en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
+      { id: 'upp_6', name: 'Elevación Lateral de Hombro en Polea', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
+      { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
+      { id: 'upp_8', name: 'Jalón de Tríceps con Cuerda en Polea Alta', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
 
-      { id: 'mob_1', name: 'Hip Flexor Stretch Kneeling', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 45 },
-      { id: 'mob_2', name: 'Quad Foam Rolling', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 60 },
-      { id: 'mob_3', name: 'Figure 4 Glute Stretch', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 45 },
-      { id: 'mob_4', name: 'Foam Rolling Glutes', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 60 },
-      { id: 'mob_5', name: 'Standing Quad Stretch', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 45 },
-      { id: 'mob_6', name: 'Crossover Hamstring Stretch', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 45 },
-      { id: 'mob_7', name: 'Upper Calf Stretch', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Pared / Escalón', isTimed: true, defaultDuration: 45 },
-      { id: 'mob_8', name: 'Butterfly stretch', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 60 }
+      // Movilidad y Recuperación (Rodillo/Estiramientos) -> Unilaterales por pierna/lado salvo Mariposa
+      { id: 'mob_1', name: 'Estiramiento Flexor de Cadera Arrodillado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
+      { id: 'mob_2', name: 'Rodillo Foam en Cuádriceps (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
+      { id: 'mob_3', name: 'Estiramiento Glúteo en 4 (Tumbado)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
+      { id: 'mob_4', name: 'Rodillo Foam en Glúteos (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
+      { id: 'mob_5', name: 'Estiramiento de Cuádriceps de Pie', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
+      { id: 'mob_6', name: 'Estiramiento de Isquiotibiales Cruzado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
+      { id: 'mob_7', name: 'Estiramiento de Gemelo en Pared / Escalón', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Pared / Escalón', isTimed: true, defaultDuration: 30, isUnilateral: true },
+      { id: 'mob_8', name: 'Estiramiento Mariposa (Aductores)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false },
+      { id: 'mob_9', name: 'Rodillo Foam en Aductores (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true }
     ];
 
     const CATEGORIES = [
@@ -317,42 +246,49 @@
       ROUTINES: 'pulselift_routines_v2',
       HISTORY: 'pulselift_history_v2',
       ACTIVE_WORKOUT: 'pulselift_active_workout_v2',
-      DEFAULT_REST: 'pulselift_default_rest_v2'
+      DEFAULT_REST: 'pulselift_default_rest_v2',
+      MIGRATED_V27: 'pulselift_migrated_v27'
     };
 
+    // LAS 3 RUTINAS OFICIALES CON UNILATERALIDAD ACTIVADA (IZQ + DER)
     const DEFAULT_ROUTINES = [
       {
-        id: 'routine_default_1',
-        name: 'Fuerza Híbrida: Pierna + Pliometría',
+        id: 'rutina_1_post_plio',
+        name: 'RUTINA 1: Fuerza Post-Pliometría (~10m)',
+        subtitle: 'Hacer tras pliometría y torso / Peso corporal',
         exerciseConfigs: [
-          { exerciseId: 'low_3', targetSets: 4, isSupersetWithNext: true, isTimed: false, targetSeconds: 45 },
-          { exerciseId: 'plyo_5', targetSets: 4, isSupersetWithNext: false, isTimed: false, targetSeconds: 45 },
-          { exerciseId: 'low_4', targetSets: 3, isSupersetWithNext: false, isTimed: false, targetSeconds: 45 },
-          { exerciseId: 'mob_2', targetSets: 2, isSupersetWithNext: false, isTimed: true, targetSeconds: 60 }
+          { exerciseId: 'low_3', targetSets: 2, defaultReps: 8, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 8 reps por pierna (4 series totales Izq/Der)' },
+          { exerciseId: 'low_4', targetSets: 2, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 8-10 reps por pierna (4 series totales Izq/Der)' },
+          { exerciseId: 'low_6', targetSets: 3, defaultReps: 6, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 5-6 reps lentas por pierna (6 totales Izq/Der)' },
+          { exerciseId: 'low_2', targetSets: 2, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10 reps por pierna (4 series totales Izq/Der)' }
         ],
         createdAt: new Date().toISOString()
       },
       {
-        id: 'routine_default_2',
-        name: 'Fuerza Superior: Tracción & Empuje',
+        id: 'rutina_2_prevencion_finde',
+        name: 'RUTINA 2: Prevención Fin de Semana (~18-20m)',
+        subtitle: 'Tarde de rodaje corto: sábado o domingo',
         exerciseConfigs: [
-          { exerciseId: 'upp_1', targetSets: 4, isSupersetWithNext: true, isTimed: false, targetSeconds: 45 },
-          { exerciseId: 'upp_4', targetSets: 4, isSupersetWithNext: false, isTimed: false, targetSeconds: 45 },
-          { exerciseId: 'upp_5', targetSets: 3, isSupersetWithNext: false, isTimed: false, targetSeconds: 45 },
-          { exerciseId: 'upp_6', targetSets: 3, isSupersetWithNext: true, isTimed: false, targetSeconds: 45 },
-          { exerciseId: 'upp_8', targetSets: 3, isSupersetWithNext: false, isTimed: false, targetSeconds: 45 }
+          { exerciseId: 'low_7', targetSets: 2, defaultReps: 12, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10-12 reps (1s pausa arriba - Bilateral)' },
+          { exerciseId: 'low_1', targetSets: 2, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10 reps controladas (Bilateral)' },
+          { exerciseId: 'low_3', targetSets: 3, defaultReps: 8, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 8 reps por pierna (pie trasero elevado - 6 totales)' },
+          { exerciseId: 'low_4', targetSets: 2, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10 reps por pierna (4 totales Izq/Der)' },
+          { exerciseId: 'low_6', targetSets: 3, defaultReps: 5, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 5 reps por pierna (6 totales Izq/Der)' },
+          { exerciseId: 'low_2', targetSets: 3, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 10 reps por pierna (6 totales Izq/Der)' }
         ],
         createdAt: new Date().toISOString()
       },
       {
-        id: 'routine_default_3',
-        name: 'Movilidad & Foam Roller',
+        id: 'rutina_3_descarga_nocturna',
+        name: 'RUTINA 3: Descarga Nocturna (~10-12m)',
+        subtitle: 'Noches antes de dormir / 1º Rodillo, 2º Estirar',
         exerciseConfigs: [
-          { exerciseId: 'mob_2', targetSets: 2, isSupersetWithNext: false, isTimed: true, targetSeconds: 60 },
-          { exerciseId: 'mob_4', targetSets: 2, isSupersetWithNext: false, isTimed: true, targetSeconds: 60 },
-          { exerciseId: 'mob_1', targetSets: 2, isSupersetWithNext: false, isTimed: true, targetSeconds: 45 },
-          { exerciseId: 'mob_3', targetSets: 2, isSupersetWithNext: false, isTimed: true, targetSeconds: 45 },
-          { exerciseId: 'mob_8', targetSets: 2, isSupersetWithNext: false, isTimed: true, targetSeconds: 60 }
+          { exerciseId: 'mob_2', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Rodillo: 2 x 30s por pierna (4 cuentas atrás: Izq/Der)' },
+          { exerciseId: 'mob_9', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Rodillo: 2 x 30s por pierna (4 cuentas atrás: Izq/Der)' },
+          { exerciseId: 'mob_4', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Rodillo: 2 x 30s por lado (4 cuentas atrás: Izq/Der)' },
+          { exerciseId: 'mob_1', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Estiramiento suave: 2 x 30s por pierna (4 totales Izq/Der)' },
+          { exerciseId: 'mob_5', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Estiramiento suave: 2 x 30s por pierna (4 totales Izq/Der)' },
+          { exerciseId: 'mob_3', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Estiramiento suave: 2 x 30s por pierna (4 totales Izq/Der)' }
         ],
         createdAt: new Date().toISOString()
       }
@@ -406,10 +342,11 @@
     const getExerciseById = (id) =>
       EXERCISE_DATABASE.find((ex) => ex.id === id) || {
         id,
-        name: 'Ejercicio',
+        name: 'Ejercicio Personalizado',
         category: 'General',
         equipment: '',
-        isTimed: false
+        isTimed: false,
+        isUnilateral: false
       };
 
     const getCategoryBadgeStyle = (category) => {
@@ -429,10 +366,13 @@
               const exInfo = getExerciseById(cfg.exerciseId);
               return {
                 exerciseId: cfg.exerciseId,
-                targetSets: Number(cfg.targetSets) || 3,
+                targetSets: Number(cfg.targetSets) || 2,
+                defaultReps: Number(cfg.defaultReps) || 10,
+                isUnilateral: cfg.isUnilateral !== undefined ? Boolean(cfg.isUnilateral) : Boolean(exInfo.isUnilateral),
                 isSupersetWithNext: Boolean(cfg.isSupersetWithNext),
                 isTimed: cfg.isTimed !== undefined ? Boolean(cfg.isTimed) : Boolean(exInfo.isTimed),
-                targetSeconds: Number(cfg.targetSeconds) || exInfo.defaultDuration || 45
+                targetSeconds: Number(cfg.targetSeconds) || exInfo.defaultDuration || 30,
+                note: cfg.note || ''
               };
             })
           };
@@ -445,15 +385,65 @@
             const exInfo = getExerciseById(id);
             return {
               exerciseId: id,
-              targetSets: 3,
+              targetSets: 2,
+              defaultReps: 10,
+              isUnilateral: Boolean(exInfo.isUnilateral),
               isSupersetWithNext: false,
               isTimed: Boolean(exInfo.isTimed),
-              targetSeconds: exInfo.defaultDuration || 45
+              targetSeconds: exInfo.defaultDuration || 30,
+              note: ''
             };
           }),
           createdAt: r.createdAt || new Date().toISOString()
         };
       });
+    };
+
+    // Expande las series si el ejercicio es Unilateral (por cada serie crea IZQ y DER)
+    const buildSetsForExercise = (exId, targetSetsCount, isTimed, isUnilateral, defaultSecs, fallbackReps, getPrevFn) => {
+      const setsArray = [];
+      if (isUnilateral) {
+        let globalIdx = 0;
+        for (let p = 1; p <= targetSetsCount; p++) {
+          ['IZQ', 'DER'].forEach((side) => {
+            const prevSet = getPrevFn(exId, globalIdx);
+            setsArray.push({
+              id: `set_${Date.now()}_${exId}_${globalIdx}_${Math.random()}`,
+              pairNum: p,
+              side,
+              weight: isTimed ? '0' : prevSet ? String(prevSet.weight) : '0',
+              reps: isTimed
+                ? prevSet && prevSet.reps > 0
+                  ? String(prevSet.reps)
+                  : String(defaultSecs)
+                : prevSet && prevSet.reps > 0
+                ? String(prevSet.reps)
+                : String(fallbackReps),
+              completed: false
+            });
+            globalIdx++;
+          });
+        }
+      } else {
+        for (let sIdx = 0; sIdx < targetSetsCount; sIdx++) {
+          const prevSet = getPrevFn(exId, sIdx);
+          setsArray.push({
+            id: `set_${Date.now()}_${exId}_${sIdx}_${Math.random()}`,
+            pairNum: sIdx + 1,
+            side: null,
+            weight: isTimed ? '0' : prevSet ? String(prevSet.weight) : '0',
+            reps: isTimed
+              ? prevSet && prevSet.reps > 0
+                ? String(prevSet.reps)
+                : String(defaultSecs)
+              : prevSet && prevSet.reps > 0
+              ? String(prevSet.reps)
+              : String(fallbackReps),
+            completed: false
+          });
+        }
+      }
+      return setsArray;
     };
 
     // ==========================================
@@ -464,10 +454,26 @@
 
       const [routines, setRoutines] = useState(() => {
         try {
+          const alreadyMigratedV27 = localStorage.getItem(STORAGE_KEYS.MIGRATED_V27);
           const savedV2 = localStorage.getItem(STORAGE_KEYS.ROUTINES);
-          if (savedV2) return normalizeRoutinesList(JSON.parse(savedV2));
-          const savedV1 = localStorage.getItem('pulselift_routines_v1');
-          if (savedV1) return normalizeRoutinesList(JSON.parse(savedV1));
+
+          if (savedV2) {
+            const parsed = normalizeRoutinesList(JSON.parse(savedV2));
+            if (!alreadyMigratedV27) {
+              const customOnly = parsed.filter(
+                (r) =>
+                  !r.id.startsWith('routine_default_') &&
+                  !DEFAULT_ROUTINES.some((def) => def.id === r.id)
+              );
+              const merged = [...DEFAULT_ROUTINES, ...customOnly];
+              localStorage.setItem(STORAGE_KEYS.MIGRATED_V27, 'true');
+              localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(merged));
+              return merged;
+            }
+            return parsed;
+          }
+
+          localStorage.setItem(STORAGE_KEYS.MIGRATED_V27, 'true');
           return DEFAULT_ROUTINES;
         } catch (e) {
           return DEFAULT_ROUTINES;
@@ -504,15 +510,15 @@
       const [defaultRestSeconds, setDefaultRestSeconds] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEYS.DEFAULT_REST);
-          return saved ? Number(saved) : 90;
+          return saved ? Number(saved) : 45;
         } catch (e) {
-          return 90;
+          return 45;
         }
       });
 
       const [restTimer, setRestTimer] = useState({
         isRunning: false,
-        totalSeconds: 90,
+        totalSeconds: 45,
         remainingSeconds: 0,
         endTime: null,
         exerciseName: ''
@@ -524,7 +530,7 @@
         exerciseIndex: null,
         setIndex: null,
         exerciseName: '',
-        totalSeconds: 45,
+        totalSeconds: 30,
         remainingSeconds: 0,
         endTime: null
       });
@@ -602,7 +608,7 @@
       }, [activeWorkout, requestWakeLock]);
 
       // ==========================================
-      // 6. TEMPORIZADOR DE DESCANSO CON AUDIO KEEP-ALIVE
+      // 6. TEMPORIZADOR DE DESCANSO
       // ==========================================
       const startRestTimer = useCallback((secondsToRun, exerciseName = '') => {
         const secs = Number(secondsToRun);
@@ -636,7 +642,6 @@
       };
 
       const stopRestTimer = useCallback(() => {
-        stopAudioKeepAlive();
         setRestTimer({
           isRunning: false,
           totalSeconds: defaultRestSeconds,
@@ -654,13 +659,13 @@
 
           if (remainingSecs <= 3 && remainingSecs >= 1 && lastTickSecondRef.current !== remainingSecs) {
             lastTickSecondRef.current = remainingSecs;
-            triggerSoundAlert('tick', '');
+            triggerSoundAlert('tick');
           }
 
           if (remainingSecs <= 0) {
-            triggerSoundAlert('alarm', 'Descanso terminado');
+            triggerSoundAlert('alarm');
             stopRestTimer();
-            showToast('🔔 ¡Descanso terminado! A por la siguiente serie');
+            showToast('🔔 ¡Listo! A por la siguiente serie');
           } else {
             setRestTimer((prev) => ({ ...prev, remainingSeconds: remainingSecs }));
           }
@@ -671,7 +676,7 @@
       }, [restTimer.isRunning, restTimer.endTime, stopRestTimer, showToast]);
 
       // ==========================================
-      // 7. CUENTA ATRÁS DE EJERCICIO CON AUDIO KEEP-ALIVE
+      // 7. CUENTA ATRÁS DE EJERCICIO (RODILLO / ESTIRAMIENTOS)
       // ==========================================
       const startExerciseCountdown = (exerciseIndex, setIndex) => {
         startAudioKeepAlive();
@@ -684,14 +689,15 @@
         lastTickSecondRef.current = null;
 
         const exInfo = getExerciseById(exItem.exerciseId);
-        const durationSecs = Math.max(5, parseInt(setObj.reps, 10) || exInfo.defaultDuration || 45);
+        const durationSecs = Math.max(5, parseInt(setObj.reps, 10) || exInfo.defaultDuration || 30);
+        const sideLabel = setObj.side ? `${setObj.pairNum} ${setObj.side}` : `S${setIndex + 1}`;
 
         setExerciseTimer({
           isRunning: true,
           isPaused: false,
           exerciseIndex,
           setIndex,
-          exerciseName: `${exInfo.name} (S${setIndex + 1})`,
+          exerciseName: `${exInfo.name} (${sideLabel})`,
           totalSeconds: durationSecs,
           remainingSeconds: durationSecs,
           endTime: Date.now() + durationSecs * 1000
@@ -734,14 +740,13 @@
       };
 
       const stopExerciseTimer = useCallback(() => {
-        stopAudioKeepAlive();
         setExerciseTimer({
           isRunning: false,
           isPaused: false,
           exerciseIndex: null,
           setIndex: null,
           exerciseName: '',
-          totalSeconds: 45,
+          totalSeconds: 30,
           remainingSeconds: 0,
           endTime: null
         });
@@ -751,7 +756,8 @@
         setActiveWorkout((prev) => {
           if (!prev) return prev;
           const targetEx = prev.exercises[exIdx];
-          if (!targetEx) return prev;
+          const targetSet = targetEx?.sets[sIdx];
+          if (!targetEx || !targetSet) return prev;
 
           const updatedExercises = prev.exercises.map((item, eIndex) => {
             if (eIndex !== exIdx) return item;
@@ -762,15 +768,20 @@
           });
 
           const exInfo = getExerciseById(targetEx.exerciseId);
-          if (targetEx.isSupersetWithNext) {
-            stopAudioKeepAlive();
+
+          // Si acaba de terminar la pierna IZQUIERDA, damos 10s de transición para cambiar a la DERECHA
+          if (targetSet.side === 'IZQ') {
+            startRestTimer(10, `🦵 Cambio a pierna DERECHA (${targetSet.pairNum} DER)`);
+            showToast(`🦵 ¡Lado IZQ listo! Cambia a pierna DERECHA (${targetSet.pairNum} DER)`);
+          } else if (targetEx.isSupersetWithNext) {
             const nextEx = prev.exercises[exIdx + 1];
             const nextExName = nextEx ? getExerciseById(nextEx.exerciseId).name : 'siguiente ejercicio';
             showToast(`✅ ¡Tiempo! ⚡ Superserie → ${nextExName}`);
           } else {
             const customRest = targetEx.restSeconds > 0 ? targetEx.restSeconds : defaultRestSeconds;
-            startRestTimer(customRest, `${exInfo.name} (S${sIdx + 1})`);
-            showToast(`✅ ¡Tiempo completado! Iniciando descanso`);
+            const label = targetSet.side ? `${targetSet.pairNum} ${targetSet.side}` : `S${sIdx + 1}`;
+            startRestTimer(customRest, `${exInfo.name} (${label})`);
+            showToast(`✅ ¡Serie completada! Iniciando descanso`);
           }
 
           return { ...prev, exercises: updatedExercises };
@@ -786,11 +797,11 @@
 
           if (remainingSecs <= 3 && remainingSecs >= 1 && lastTickSecondRef.current !== remainingSecs) {
             lastTickSecondRef.current = remainingSecs;
-            triggerSoundAlert('tick', '');
+            triggerSoundAlert('tick');
           }
 
           if (remainingSecs <= 0) {
-            triggerSoundAlert('alarm', 'Tiempo');
+            triggerSoundAlert('alarm');
             const { exerciseIndex, setIndex } = exerciseTimer;
             stopExerciseTimer();
             if (exerciseIndex !== null && setIndex !== null) {
@@ -853,7 +864,7 @@
       // ==========================================
       // 8. HISTÓRICO EN VIVO POR SERIE
       // ==========================================
-      const getPreviousSessionSet = (exerciseId, setIndex) => {
+      const getPreviousSessionSet = useCallback((exerciseId, setIndex) => {
         for (let i = 0; i < history.length; i++) {
           const session = history[i];
           if (!session?.exercises) continue;
@@ -868,7 +879,7 @@
           }
         }
         return null;
-      };
+      }, [history]);
 
       // ==========================================
       // 9. EDITOR DE RUTINAS
@@ -900,10 +911,13 @@
             ...prev,
             {
               exerciseId,
-              targetSets: exInfo.isTimed ? 2 : 3,
+              targetSets: 2,
+              defaultReps: 10,
+              isUnilateral: Boolean(exInfo.isUnilateral),
               isSupersetWithNext: false,
               isTimed: Boolean(exInfo.isTimed),
-              targetSeconds: exInfo.defaultDuration || 45
+              targetSeconds: exInfo.defaultDuration || 30,
+              note: ''
             }
           ];
         });
@@ -913,9 +927,17 @@
         setRoutineConfigs((prev) =>
           prev.map((c) => {
             if (c.exerciseId !== exerciseId) return c;
-            const newSets = Math.max(1, Math.min(12, (Number(c.targetSets) || 3) + delta));
+            const newSets = Math.max(1, Math.min(10, (Number(c.targetSets) || 2) + delta));
             return { ...c, targetSets: newSets };
           })
+        );
+      };
+
+      const toggleConfigUnilateral = (exerciseId) => {
+        setRoutineConfigs((prev) =>
+          prev.map((c) =>
+            c.exerciseId === exerciseId ? { ...c, isUnilateral: !c.isUnilateral } : c
+          )
         );
       };
 
@@ -930,7 +952,7 @@
       const updateConfigTargetSeconds = (exerciseId, secs) => {
         setRoutineConfigs((prev) =>
           prev.map((c) =>
-            c.exerciseId === exerciseId ? { ...c, targetSeconds: Number(secs) || 45 } : c
+            c.exerciseId === exerciseId ? { ...c, targetSeconds: Number(secs) || 30 } : c
           )
         );
       };
@@ -971,10 +993,13 @@
 
         const cleanedConfigs = routineConfigs.map((cfg, idx) => ({
           exerciseId: cfg.exerciseId,
-          targetSets: Number(cfg.targetSets) || 3,
+          targetSets: Number(cfg.targetSets) || 2,
+          defaultReps: Number(cfg.defaultReps) || 10,
+          isUnilateral: Boolean(cfg.isUnilateral),
           isSupersetWithNext: idx === routineConfigs.length - 1 ? false : Boolean(cfg.isSupersetWithNext),
           isTimed: Boolean(cfg.isTimed),
-          targetSeconds: Number(cfg.targetSeconds) || 45
+          targetSeconds: Number(cfg.targetSeconds) || 30,
+          note: cfg.note || ''
         }));
 
         if (editingRoutineId) {
@@ -1008,6 +1033,16 @@
         }
       };
 
+      const restoreOfficialThreeRoutines = () => {
+        setRoutines((prev) => {
+          const customOnly = prev.filter(
+            (r) => !DEFAULT_ROUTINES.some((def) => def.id === r.id)
+          );
+          return [...DEFAULT_ROUTINES, ...customOnly];
+        });
+        showToast('✅ Las 3 rutinas oficiales con Izq/Der se han restaurado');
+      };
+
       const handleDeleteHistorySession = (sessionId) => {
         if (window.confirm('¿Seguro que quieres borrar este entrenamiento del historial?')) {
           setHistory((prev) => prev.filter((s) => s.id !== sessionId));
@@ -1022,37 +1057,34 @@
         startAudioKeepAlive();
         const normalized = normalizeRoutinesList([routine])[0];
 
-        const exercisesPayload = normalized.exerciseConfigs.map((cfg, idx) => {
+        const exercisesPayload = normalized.exerciseConfigs.map((cfg) => {
           const exId = cfg.exerciseId;
           const exInfo = getExerciseById(exId);
-          const targetSetsCount = Number(cfg.targetSets) || 3;
+          const targetSetsCount = Number(cfg.targetSets) || 2;
           const isSuperset = Boolean(cfg.isSupersetWithNext);
           const isTimed = cfg.isTimed !== undefined ? Boolean(cfg.isTimed) : Boolean(exInfo.isTimed);
-          const defaultSecs = Number(cfg.targetSeconds) || exInfo.defaultDuration || 45;
-          const assignedRest = isSuperset ? 0 : isTimed ? 30 : defaultRestSeconds;
+          const isUnilateral = cfg.isUnilateral !== undefined ? Boolean(cfg.isUnilateral) : Boolean(exInfo.isUnilateral);
+          const defaultSecs = Number(cfg.targetSeconds) || exInfo.defaultDuration || 30;
+          const fallbackReps = Number(cfg.defaultReps) || 10;
+          const assignedRest = isSuperset ? 0 : isTimed ? 20 : defaultRestSeconds;
 
-          const setsArray = [];
-          for (let sIdx = 0; sIdx < targetSetsCount; sIdx++) {
-            const prevSet = getPreviousSessionSet(exId, sIdx);
-            setsArray.push({
-              id: `set_${Date.now()}_${idx}_${sIdx}_${Math.random()}`,
-              weight: isTimed ? '0' : prevSet ? String(prevSet.weight) : '',
-              reps: isTimed
-                ? prevSet && prevSet.reps > 0
-                  ? String(prevSet.reps)
-                  : String(defaultSecs)
-                : prevSet
-                ? String(prevSet.reps)
-                : '',
-              completed: false
-            });
-          }
+          const setsArray = buildSetsForExercise(
+            exId,
+            targetSetsCount,
+            isTimed,
+            isUnilateral,
+            defaultSecs,
+            fallbackReps,
+            getPreviousSessionSet
+          );
 
           return {
             exerciseId: exId,
             isTimed,
+            isUnilateral,
             isSupersetWithNext: isSuperset,
             restSeconds: assignedRest,
+            note: cfg.note || '',
             sets: setsArray
           };
         });
@@ -1123,7 +1155,7 @@
             if (eIdx !== exerciseIndex) return item;
             const nextTimed = !item.isTimed;
             const exInfo = getExerciseById(item.exerciseId);
-            const fallbackSecs = exInfo.defaultDuration || 45;
+            const fallbackSecs = exInfo.defaultDuration || 30;
             return {
               ...item,
               isTimed: nextTimed,
@@ -1132,6 +1164,55 @@
                 weight: nextTimed ? '0' : s.weight,
                 reps: nextTimed && (!s.reps || Number(s.reps) < 15) ? String(fallbackSecs) : s.reps
               }))
+            };
+          });
+          return { ...prev, exercises: updatedExercises };
+        });
+      };
+
+      // Permite alternar entre Bilateral y Unilateral (Izq/Der) durante el entreno
+      const toggleLiveUnilateralMode = (exerciseIndex) => {
+        setActiveWorkout((prev) => {
+          if (!prev) return prev;
+          const updatedExercises = prev.exercises.map((item, eIdx) => {
+            if (eIdx !== exerciseIndex) return item;
+            const nextUni = !item.isUnilateral;
+            const baseSetsCount = nextUni
+              ? Math.max(1, item.sets.length)
+              : Math.max(1, Math.ceil(item.sets.length / 2));
+            const firstSet = item.sets[0] || { weight: '0', reps: item.isTimed ? '30' : '10' };
+
+            const rebuiltSets = [];
+            if (nextUni) {
+              for (let p = 1; p <= baseSetsCount; p++) {
+                ['IZQ', 'DER'].forEach((side) => {
+                  rebuiltSets.push({
+                    id: `set_${Date.now()}_${p}_${side}_${Math.random()}`,
+                    pairNum: p,
+                    side,
+                    weight: firstSet.weight,
+                    reps: firstSet.reps,
+                    completed: false
+                  });
+                });
+              }
+            } else {
+              for (let s = 1; s <= baseSetsCount; s++) {
+                rebuiltSets.push({
+                  id: `set_${Date.now()}_${s}_${Math.random()}`,
+                  pairNum: s,
+                  side: null,
+                  weight: firstSet.weight,
+                  reps: firstSet.reps,
+                  completed: false
+                });
+              }
+            }
+
+            return {
+              ...item,
+              isUnilateral: nextUni,
+              sets: rebuiltSets
             };
           });
           return { ...prev, exercises: updatedExercises };
@@ -1166,28 +1247,60 @@
           return { ...prev, exercises: updatedExercises };
         });
 
-        if (willBeCompleted && targetEx) {
+        if (willBeCompleted && targetEx && targetSet) {
           const exInfo = getExerciseById(targetEx.exerciseId);
-          if (targetEx.isSupersetWithNext) {
+          // Si acaba de marcar la pierna IZQ, transición rápida de 10s para cambiar a la DER
+          if (targetSet.side === 'IZQ') {
+            startRestTimer(10, `🦵 Cambia a pierna DERECHA (${targetSet.pairNum} DER)`);
+            showToast(`🦵 Lado IZQ hecho → Haz ahora el lado DERECHO (${targetSet.pairNum} DER)`);
+          } else if (targetEx.isSupersetWithNext) {
             stopRestTimer();
             const nextEx = activeWorkout.exercises[exerciseIndex + 1];
             const nextExName = nextEx ? getExerciseById(nextEx.exerciseId).name : 'siguiente ejercicio';
             showToast(`⚡ SUPERSERIE (0s) → Pasa a: ${nextExName}`);
           } else {
             const customRest = targetEx.restSeconds > 0 ? targetEx.restSeconds : defaultRestSeconds;
-            startRestTimer(customRest, `${exInfo.name} (S${setIndex + 1})`);
+            const setLabel = targetSet.side ? `${targetSet.pairNum} ${targetSet.side}` : `S${setIndex + 1}`;
+            startRestTimer(customRest, `${exInfo.name} (${setLabel})`);
           }
         }
       };
 
+      // Si el ejercicio es unilateral, "+ Añadir Serie Extra" añade el par completo (IZQ + DER)
       const addSetToExercise = (exerciseIndex) => {
         setActiveWorkout((prev) => {
           if (!prev) return prev;
           const updatedExercises = prev.exercises.map((item, eIdx) => {
             if (eIdx !== exerciseIndex) return item;
             const lastSet = item.sets[item.sets.length - 1];
-            const copiedWeight = lastSet ? lastSet.weight : item.isTimed ? '0' : '';
-            const copiedReps = lastSet ? lastSet.reps : item.isTimed ? '45' : '';
+            const copiedWeight = lastSet ? lastSet.weight : item.isTimed ? '0' : '0';
+            const copiedReps = lastSet ? lastSet.reps : item.isTimed ? '30' : '10';
+
+            if (item.isUnilateral) {
+              const nextPairNum = Math.floor(item.sets.length / 2) + 1;
+              return {
+                ...item,
+                sets: [
+                  ...item.sets,
+                  {
+                    id: `set_${Date.now()}_izq_${Math.random()}`,
+                    pairNum: nextPairNum,
+                    side: 'IZQ',
+                    weight: copiedWeight,
+                    reps: copiedReps,
+                    completed: false
+                  },
+                  {
+                    id: `set_${Date.now()}_der_${Math.random()}`,
+                    pairNum: nextPairNum,
+                    side: 'DER',
+                    weight: copiedWeight,
+                    reps: copiedReps,
+                    completed: false
+                  }
+                ]
+              };
+            }
 
             return {
               ...item,
@@ -1195,6 +1308,8 @@
                 ...item.sets,
                 {
                   id: `set_${Date.now()}_${Math.random()}`,
+                  pairNum: item.sets.length + 1,
+                  side: null,
                   weight: copiedWeight,
                   reps: copiedReps,
                   completed: false
@@ -1224,11 +1339,20 @@
       const addExerciseToActiveWorkout = (exerciseId) => {
         const exInfo = getExerciseById(exerciseId);
         const isTimed = Boolean(exInfo.isTimed);
-        const defaultSecs = exInfo.defaultDuration || 45;
+        const isUnilateral = Boolean(exInfo.isUnilateral);
+        const defaultSecs = exInfo.defaultDuration || 30;
 
         setActiveWorkout((prev) => {
           if (!prev) return prev;
-          const prevSet0 = getPreviousSessionSet(exerciseId, 0);
+          const newSets = buildSetsForExercise(
+            exerciseId,
+            2,
+            isTimed,
+            isUnilateral,
+            defaultSecs,
+            10,
+            getPreviousSessionSet
+          );
           return {
             ...prev,
             exercises: [
@@ -1236,22 +1360,11 @@
               {
                 exerciseId,
                 isTimed,
+                isUnilateral,
                 isSupersetWithNext: false,
-                restSeconds: isTimed ? 30 : defaultRestSeconds,
-                sets: [
-                  {
-                    id: `set_${Date.now()}_${Math.random()}`,
-                    weight: isTimed ? '0' : prevSet0 ? String(prevSet0.weight) : '',
-                    reps: isTimed
-                      ? prevSet0 && prevSet0.reps > 0
-                        ? String(prevSet0.reps)
-                        : String(defaultSecs)
-                      : prevSet0
-                      ? String(prevSet0.reps)
-                      : '',
-                    completed: false
-                  }
-                ]
+                restSeconds: isTimed ? 20 : defaultRestSeconds,
+                note: '',
+                sets: newSets
               }
             ]
           };
@@ -1304,11 +1417,18 @@
             const r = parseFloat(s.reps) || 0;
             totalSetsCount += 1;
             finalVolume += w * r;
-            return { weight: w, reps: r, completed: true };
+            return {
+              pairNum: s.pairNum,
+              side: s.side || null,
+              weight: w,
+              reps: r,
+              completed: true
+            };
           });
           return {
             exerciseId: ex.exerciseId,
             isTimed: Boolean(ex.isTimed),
+            isUnilateral: Boolean(ex.isUnilateral),
             sets: validSets
           };
         });
@@ -1327,6 +1447,7 @@
 
         stopRestTimer();
         stopExerciseTimer();
+        stopAudioKeepAlive();
         setHistory((prev) => [completedSession, ...prev]);
         setActiveWorkout(null);
         setActiveTab('history');
@@ -1342,6 +1463,7 @@
         if (window.confirm('¿Descartar el entrenamiento actual sin guardarlo en el historial?')) {
           stopRestTimer();
           stopExerciseTimer();
+          stopAudioKeepAlive();
           setActiveWorkout(null);
           setActiveTab('routines');
           showToast('Entrenamiento descartado');
@@ -1355,7 +1477,7 @@
         const totalHistoricalVolume = history.reduce((acc, s) => acc + (Number(s.totalVolume) || 0), 0);
         const backupPayload = {
           app: 'PulseLift PWA',
-          version: '2.5.0',
+          version: '2.7.0',
           exportedAt: new Date().toISOString(),
           metrics: {
             totalSessions: history.length,
@@ -1407,7 +1529,7 @@
               [];
             const importedActive =
               dataRoot[STORAGE_KEYS.ACTIVE_WORKOUT] || dataRoot.activeWorkout || null;
-            const importedRest = Number(dataRoot[STORAGE_KEYS.DEFAULT_REST]) || 90;
+            const importedRest = Number(dataRoot[STORAGE_KEYS.DEFAULT_REST]) || 45;
 
             setRoutines(importedRoutines);
             setHistory(importedHistory);
@@ -1464,7 +1586,7 @@
       return (
         <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col w-full max-w-md mx-auto border-x border-zinc-900 relative safe-bottom overflow-x-hidden">
           {toastMsg && (
-            <div className="fixed top-12 left-1/2 -translate-x-1/2 z-50 bg-lime-400 text-zinc-950 font-extrabold text-xs px-3.5 py-2 rounded-full shadow-2xl flex items-center gap-1.5 max-w-[90vw] text-center">
+            <div className="fixed top-12 left-1/2 -translate-x-1/2 z-50 bg-lime-400 text-zinc-950 font-extrabold text-xs px-3.5 py-2 rounded-full shadow-2xl flex items-center gap-1.5 max-w-[92vw] text-center">
               <span>✓</span>
               <span className="truncate">{toastMsg}</span>
             </div>
@@ -1481,7 +1603,7 @@
                   PulseLift
                 </h1>
                 <span className="text-[9px] font-black bg-lime-400/20 text-lime-400 border border-lime-400/40 px-1 py-0.5 rounded shrink-0">
-                  v2.5
+                  v2.7
                 </span>
               </div>
             </div>
@@ -1539,7 +1661,7 @@
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="text-base font-bold text-white">Mis Rutinas</h2>
-                    <p className="text-[11px] text-zinc-400 truncate">Series, tiempos y superseries</p>
+                    <p className="text-[11px] text-zinc-400 truncate">Series desglosadas por pierna (Izq/Der)</p>
                   </div>
                   <button
                     onClick={() => openCreateRoutine(null)}
@@ -1553,10 +1675,10 @@
                   <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 text-center space-y-3">
                     <p className="text-zinc-400 text-xs">No tienes rutinas guardadas.</p>
                     <button
-                      onClick={() => openCreateRoutine(null)}
+                      onClick={restoreOfficialThreeRoutines}
                       className="bg-lime-400 text-zinc-950 font-bold px-4 py-2.5 rounded-xl text-xs"
                     >
-                      Crear mi primera rutina
+                      Cargar mis 3 Rutinas Base
                     </button>
                   </div>
                 ) : (
@@ -1568,12 +1690,14 @@
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <h3 className="font-bold text-sm text-white leading-snug truncate">
+                            <h3 className="font-bold text-sm text-white leading-snug">
                               {routine.name}
                             </h3>
-                            <p className="text-[11px] text-zinc-400">
-                              {routine.exerciseConfigs?.length || 0} ejercicios
-                            </p>
+                            {routine.subtitle && (
+                              <p className="text-[11px] text-lime-400/90 font-medium mt-0.5">
+                                {routine.subtitle}
+                              </p>
+                            )}
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
@@ -1595,34 +1719,44 @@
                           {routine.exerciseConfigs?.map((cfg, idx) => {
                             const ex = getExerciseById(cfg.exerciseId);
                             const isTimed = cfg.isTimed !== undefined ? cfg.isTimed : ex.isTimed;
+                            const isUni = cfg.isUnilateral !== undefined ? cfg.isUnilateral : ex.isUnilateral;
+                            const setsNum = Number(cfg.targetSets) || 2;
                             const prevWasSuperset = idx > 0 && routine.exerciseConfigs[idx - 1]?.isSupersetWithNext;
                             return (
                               <div
                                 key={`${routine.id}_${cfg.exerciseId}_${idx}`}
-                                className={`flex items-center justify-between gap-1 text-[11px] px-2.5 py-1.5 rounded-lg border ${
+                                className={`flex flex-col gap-0.5 text-[11px] px-2.5 py-1.5 rounded-lg border ${
                                   cfg.isSupersetWithNext || prevWasSuperset
                                     ? 'bg-sky-950/30 border-sky-500/50 text-sky-200'
                                     : 'bg-zinc-950/70 border-zinc-800/80 text-zinc-300'
                                 }`}
                               >
-                                <span className="font-medium truncate min-w-0 flex-1">
-                                  {idx + 1}. {ex.name}
-                                </span>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {isTimed && (
-                                    <span className="text-[9px] bg-orange-500/20 text-orange-300 border border-orange-500/40 font-bold px-1 py-0.5 rounded">
-                                      ⏳{cfg.targetSeconds || 45}s
-                                    </span>
-                                  )}
-                                  {cfg.isSupersetWithNext && (
-                                    <span className="text-[9px] bg-sky-500 text-zinc-950 font-black px-1 py-0.5 rounded">
-                                      ⚡SUP
-                                    </span>
-                                  )}
-                                  <span className="font-extrabold text-lime-400 bg-zinc-800 px-1.5 py-0.5 rounded">
-                                    {cfg.targetSets || 3}x
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="font-semibold text-white truncate min-w-0 flex-1">
+                                    {idx + 1}. {ex.name}
                                   </span>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {isTimed && (
+                                      <span className="text-[9px] bg-orange-500/20 text-orange-300 border border-orange-500/40 font-bold px-1 py-0.5 rounded">
+                                        ⏳{cfg.targetSeconds || 30}s
+                                      </span>
+                                    )}
+                                    {isUni ? (
+                                      <span className="font-extrabold text-sky-300 bg-sky-950/80 border border-sky-500/30 px-1.5 py-0.5 rounded text-[10px]">
+                                        🦵 {setsNum}×pierna ({setsNum * 2})
+                                      </span>
+                                    ) : (
+                                      <span className="font-extrabold text-lime-400 bg-zinc-800 px-1.5 py-0.5 rounded text-[10px]">
+                                        {setsNum} series
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
+                                {cfg.note && (
+                                  <span className="text-[10px] text-amber-300/90">
+                                    📌 {cfg.note}
+                                  </span>
+                                )}
                               </div>
                             );
                           })}
@@ -1681,7 +1815,7 @@
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar ejercicio..."
+                    placeholder="Buscar ejercicio en español..."
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
                   />
 
@@ -1728,7 +1862,7 @@
                           className="flex items-center justify-between gap-2 cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
-                            <p className="font-bold text-xs text-white leading-snug truncate">
+                            <p className="font-bold text-xs text-white leading-snug">
                               {ex.name}
                             </p>
                             <div className="flex flex-wrap items-center gap-1 mt-1">
@@ -1739,9 +1873,14 @@
                               >
                                 {ex.category}
                               </span>
+                              {ex.isUnilateral && (
+                                <span className="text-[9px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded">
+                                  🦵 Por pierna (Izq/Der)
+                                </span>
+                              )}
                               {ex.isTimed && (
                                 <span className="text-[9px] bg-orange-500/20 text-orange-300 px-1.5 py-0.5 rounded">
-                                  ⏳ Tiempo
+                                  ⏳ Por Tiempo
                                 </span>
                               )}
                             </div>
@@ -1760,7 +1899,9 @@
                           <div className="mt-2.5 pt-2.5 border-t border-zinc-800/90 space-y-2">
                             <div className="flex items-center justify-between gap-1.5 flex-wrap">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-[11px] font-bold text-zinc-300">Series:</span>
+                                <span className="text-[11px] font-bold text-zinc-300">
+                                  {cfg.isUnilateral ? 'Series × pierna:' : 'Series:'}
+                                </span>
                                 <div className="flex items-center bg-zinc-950 border border-zinc-700 rounded-lg overflow-hidden">
                                   <button
                                     type="button"
@@ -1782,6 +1923,21 @@
                                 </div>
                               </div>
 
+                              {/* Activar/desactivar desglose Izq/Der */}
+                              <button
+                                type="button"
+                                onClick={() => toggleConfigUnilateral(ex.id)}
+                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                                  cfg.isUnilateral
+                                    ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
+                                    : 'bg-zinc-800 border-zinc-700 text-zinc-400'
+                                }`}
+                              >
+                                {cfg.isUnilateral
+                                  ? `🦵 Izq/Der (${cfg.targetSets * 2} tot.)`
+                                  : '🧍 Bilateral'}
+                              </button>
+
                               <button
                                 type="button"
                                 onClick={() => toggleConfigTimedMode(ex.id)}
@@ -1791,33 +1947,14 @@
                                     : 'bg-zinc-800 border-zinc-700 text-zinc-300'
                                 }`}
                               >
-                                {cfg.isTimed ? '⏳ Cuenta Atrás' : '🔢 Peso/Reps'}
+                                {cfg.isTimed ? '⏳ Tiempo' : '🔢 Reps'}
                               </button>
-
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => moveExerciseOrder(ex.id, -1)}
-                                  disabled={selectedIdx === 0}
-                                  className="px-2 py-1 rounded bg-zinc-800 disabled:opacity-30 text-xs font-bold"
-                                >
-                                  ↑
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => moveExerciseOrder(ex.id, 1)}
-                                  disabled={selectedIdx === routineConfigs.length - 1}
-                                  className="px-2 py-1 rounded bg-zinc-800 disabled:opacity-30 text-xs font-bold"
-                                >
-                                  ↓
-                                </button>
-                              </div>
                             </div>
 
                             {cfg.isTimed && (
                               <div className="flex items-center justify-between bg-zinc-950 border border-orange-500/30 rounded-lg px-2.5 py-1.5">
                                 <span className="text-[11px] text-orange-300 font-bold">
-                                  Duración serie:
+                                  Segundos por serie:
                                 </span>
                                 <div className="flex items-center gap-1">
                                   {TIME_PRESETS.map((secs) => (
@@ -1898,7 +2035,7 @@
                             </h2>
                           </div>
                           <p className="text-[10px] text-zinc-400">
-                            Inicio: {formatTimeOnly(activeWorkout.startedAt)}
+                            Inicio: {formatTimeOnly(activeWorkout.startedAt)} • Música/Podcast activo
                           </p>
                         </div>
 
@@ -1944,6 +2081,7 @@
                       {activeWorkout.exercises.map((exerciseItem, exIndex) => {
                         const exInfo = getExerciseById(exerciseItem.exerciseId);
                         const isTimed = Boolean(exerciseItem.isTimed);
+                        const isUnilateral = Boolean(exerciseItem.isUnilateral);
                         const isSuperset = Boolean(exerciseItem.isSupersetWithNext);
                         const prevWasSuperset =
                           exIndex > 0 && Boolean(activeWorkout.exercises[exIndex - 1]?.isSupersetWithNext);
@@ -1981,8 +2119,26 @@
                                 </span>
                               </div>
 
+                              {exerciseItem.note && (
+                                <p className="text-[11px] text-amber-300 font-semibold bg-amber-500/10 border border-amber-500/20 px-2 py-1 rounded-lg">
+                                  📌 {exerciseItem.note}
+                                </p>
+                              )}
+
                               <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <div className="flex flex-wrap items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleLiveUnilateralMode(exIndex)}
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                      isUnilateral
+                                        ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
+                                        : 'bg-zinc-950 border-zinc-800 text-zinc-400'
+                                    }`}
+                                  >
+                                    {isUnilateral ? '🦵 Izq/Der ON' : '🧍 Bilateral'}
+                                  </button>
+
                                   <button
                                     type="button"
                                     onClick={() => toggleLiveTimedMode(exIndex)}
@@ -1992,7 +2148,7 @@
                                         : 'bg-zinc-950 border-zinc-800 text-zinc-400'
                                     }`}
                                   >
-                                    {isTimed ? '⏳ Modo Tiempo' : '🔢 Modo Reps'}
+                                    {isTimed ? '⏳ Tiempo' : '🔢 Reps'}
                                   </button>
 
                                   {isNotLast && (
@@ -2005,7 +2161,7 @@
                                           : 'bg-zinc-950 border-zinc-800 text-zinc-400'
                                       }`}
                                     >
-                                      ⚡ {isSuperset ? 'Superserie (0s)' : '+ Superserie'}
+                                      ⚡ {isSuperset ? 'Super (0s)' : '+ Super'}
                                     </button>
                                   )}
                                 </div>
@@ -2019,12 +2175,12 @@
                                     className="bg-zinc-950 border border-zinc-700 text-zinc-300 text-[10px] font-semibold rounded px-1.5 py-0.5 outline-none shrink-0"
                                   >
                                     <option value={15}>Desc: 15s</option>
+                                    <option value={20}>Desc: 20s</option>
                                     <option value={30}>Desc: 30s</option>
                                     <option value={45}>Desc: 45s</option>
                                     <option value={60}>Desc: 60s</option>
                                     <option value={90}>Desc: 90s</option>
                                     <option value={120}>Desc: 120s</option>
-                                    <option value={180}>Desc: 180s</option>
                                   </select>
                                 ) : (
                                   <span className="text-[10px] text-sky-400 font-bold">
@@ -2036,15 +2192,15 @@
 
                             {isTimed ? (
                               <div className="grid grid-cols-12 gap-1.5 text-[10px] font-bold uppercase text-orange-400 px-1">
-                                <div className="col-span-2 text-center">#</div>
+                                <div className="col-span-3 text-center">Lado</div>
                                 <div className="col-span-3 text-center">Segs</div>
-                                <div className="col-span-5 text-center">Timer</div>
+                                <div className="col-span-4 text-center">Timer</div>
                                 <div className="col-span-2 text-center">OK</div>
                               </div>
                             ) : (
                               <div className="grid grid-cols-12 gap-1.5 text-[10px] font-bold uppercase text-zinc-400 px-1">
-                                <div className="col-span-2 text-center">#</div>
-                                <div className="col-span-4 text-center">Kg</div>
+                                <div className="col-span-3 text-center">Lado</div>
+                                <div className="col-span-3 text-center">Kg</div>
                                 <div className="col-span-4 text-center">Reps</div>
                                 <div className="col-span-2 text-center">OK</div>
                               </div>
@@ -2057,6 +2213,17 @@
                                   exerciseTimer.isRunning &&
                                   exerciseTimer.exerciseIndex === exIndex &&
                                   exerciseTimer.setIndex === setIdx;
+
+                                const badgeStyle =
+                                  setObj.side === 'IZQ'
+                                    ? 'bg-sky-500/20 border border-sky-400/50 text-sky-300'
+                                    : setObj.side === 'DER'
+                                    ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                                    : 'bg-zinc-800 text-zinc-200';
+
+                                const badgeText = setObj.side
+                                  ? `${setObj.pairNum || Math.floor(setIdx / 2) + 1} ${setObj.side}`
+                                  : `S${setIdx + 1}`;
 
                                 return (
                                   <div
@@ -2071,9 +2238,9 @@
                                   >
                                     {isTimed ? (
                                       <div className="grid grid-cols-12 gap-1.5 items-center">
-                                        <div className="col-span-2 flex flex-col items-center">
-                                          <span className="w-7 h-7 rounded-lg bg-zinc-800 text-zinc-200 font-bold text-xs flex items-center justify-center">
-                                            {setIdx + 1}
+                                        <div className="col-span-3 flex flex-col items-center">
+                                          <span className={`px-2 py-1 rounded-lg font-black text-[11px] flex items-center justify-center ${badgeStyle}`}>
+                                            {badgeText}
                                           </span>
                                           {exerciseItem.sets.length > 1 && (
                                             <button
@@ -2091,7 +2258,7 @@
                                             type="number"
                                             inputMode="numeric"
                                             pattern="[0-9]*"
-                                            placeholder="45"
+                                            placeholder="30"
                                             value={setObj.reps}
                                             onChange={(e) =>
                                               updateSetField(exIndex, setIdx, 'reps', e.target.value)
@@ -2100,7 +2267,7 @@
                                           />
                                         </div>
 
-                                        <div className="col-span-5">
+                                        <div className="col-span-4">
                                           {isThisSetRunning ? (
                                             <button
                                               type="button"
@@ -2117,7 +2284,7 @@
                                               className="w-full h-10 rounded-lg bg-orange-500/20 border border-orange-500/50 text-orange-300 font-extrabold text-xs flex items-center justify-center gap-1 active:scale-95"
                                             >
                                               <span>▶</span>
-                                              <span>{setObj.reps || 45}s</span>
+                                              <span>{setObj.reps || 30}s</span>
                                             </button>
                                           )}
                                         </div>
@@ -2138,9 +2305,9 @@
                                       </div>
                                     ) : (
                                       <div className="grid grid-cols-12 gap-1.5 items-center">
-                                        <div className="col-span-2 flex flex-col items-center">
-                                          <span className="w-7 h-7 rounded-lg bg-zinc-800 text-zinc-200 font-bold text-xs flex items-center justify-center">
-                                            {setIdx + 1}
+                                        <div className="col-span-3 flex flex-col items-center">
+                                          <span className={`px-2 py-1 rounded-lg font-black text-[11px] flex items-center justify-center ${badgeStyle}`}>
+                                            {badgeText}
                                           </span>
                                           {exerciseItem.sets.length > 1 && (
                                             <button
@@ -2153,7 +2320,7 @@
                                           )}
                                         </div>
 
-                                        <div className="col-span-4">
+                                        <div className="col-span-3">
                                           <input
                                             type="number"
                                             inputMode="decimal"
@@ -2201,9 +2368,9 @@
                                       <span className="text-[10px] text-zinc-500 truncate">
                                         {prevHistory
                                           ? isTimed
-                                            ? `Anterior (S${setIdx + 1}): ${prevHistory.reps}s`
-                                            : `Anterior (S${setIdx + 1}): ${prevHistory.weight}kg × ${prevHistory.reps}`
-                                          : `Sin registro previo (S${setIdx + 1})`}
+                                            ? `Anterior (${badgeText}): ${prevHistory.reps}s`
+                                            : `Anterior (${badgeText}): ${prevHistory.weight}kg × ${prevHistory.reps}`
+                                          : `Sin registro previo (${badgeText})`}
                                       </span>
 
                                       {prevHistory && (
@@ -2229,7 +2396,7 @@
                               onClick={() => addSetToExercise(exIndex)}
                               className="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-xs"
                             >
-                              + Añadir Serie Extra
+                              {isUnilateral ? '+ Añadir Par de Series (IZQ + DER)' : '+ Añadir Serie Extra'}
                             </button>
                           </div>
                         );
@@ -2331,17 +2498,22 @@
                               <div key={idx} className="text-[11px] space-y-0.5">
                                 <p className="font-bold text-zinc-200 truncate">{exData.name}</p>
                                 <div className="flex flex-wrap gap-1">
-                                  {exItem.sets?.map((s, sIdx) => (
-                                    <span
-                                      key={sIdx}
-                                      className="bg-zinc-950 border border-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded"
-                                    >
-                                      S{sIdx + 1}:{' '}
-                                      <strong className="text-zinc-200">
-                                        {isTimed ? `⏳${s.reps}s` : `${s.weight}kg×${s.reps}`}
-                                      </strong>
-                                    </span>
-                                  ))}
+                                  {exItem.sets?.map((s, sIdx) => {
+                                    const label = s.side
+                                      ? `${s.pairNum || Math.floor(sIdx / 2) + 1}${s.side}`
+                                      : `S${sIdx + 1}`;
+                                    return (
+                                      <span
+                                        key={sIdx}
+                                        className="bg-zinc-950 border border-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded"
+                                      >
+                                        {label}:{' '}
+                                        <strong className="text-zinc-200">
+                                          {isTimed ? `⏳${s.reps}s` : `${s.weight}kg×${s.reps}`}
+                                        </strong>
+                                      </span>
+                                    );
+                                  })}
                                 </div>
                               </div>
                             );
@@ -2359,24 +2531,40 @@
               <div className="space-y-4">
                 <div>
                   <h2 className="text-base font-bold text-white">Ajustes y Respaldo</h2>
-                  <p className="text-[11px] text-zinc-400">Versión 2.5 — Audio Keep-Alive + Voz iOS</p>
+                  <p className="text-[11px] text-zinc-400">
+                    Versión 2.7 — Series Unilaterales (Izq/Der) + Audio Compatible con Música
+                  </p>
                 </div>
 
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
-                  <h3 className="font-bold text-xs text-white">🔊 Probar Alarma + Voz en iPhone</h3>
+                  <h3 className="font-bold text-xs text-white">🎵 Probar Pitido sin cortar tu Música/Podcast</h3>
                   <p className="text-[11px] text-zinc-400">
-                    Pulsa para comprobar el pitido WAV + aviso de voz:
+                    Pon música o un podcast en segundo plano y pulsa aquí para comprobar que suena encima sin pausarlo:
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       startAudioKeepAlive();
-                      triggerSoundAlert('alarm', 'Tiempo completado');
-                      showToast('🔔 Alarma y voz reproducidas');
+                      triggerSoundAlert('alarm');
+                      showToast('🔔 Pitido mezclado con tu audio');
                     }}
                     className="w-full py-2.5 rounded-xl bg-orange-400 text-zinc-950 font-black text-xs shadow"
                   >
-                    🔊 Probar Pitido y Voz ahora
+                    🔊 Probar Pitido ahora
+                  </button>
+                </div>
+
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
+                  <h3 className="font-bold text-xs text-white">📋 Mis 3 Rutinas Oficiales (con Izq/Der)</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Si quieres restaurar las 3 rutinas base con el desglose por pierna (Post-Pliometría, Fin de Semana y Descarga Nocturna):
+                  </p>
+                  <button
+                    type="button"
+                    onClick={restoreOfficialThreeRoutines}
+                    className="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-lime-400 font-bold text-xs border border-zinc-700"
+                  >
+                    ➕ Restaurar las 3 Rutinas Base
                   </button>
                 </div>
 
@@ -2417,14 +2605,14 @@
                     onClick={forceAppReload}
                     className="w-full py-2.5 rounded-xl bg-zinc-800 text-zinc-200 font-bold text-xs"
                   >
-                    🔄 Forzar recarga de última versión (v2.5)
+                    🔄 Forzar recarga de última versión (v2.7)
                   </button>
                 </div>
               </div>
             )}
           </main>
 
-          {/* BARRA FLOTANTE 1: CUENTA ATRÁS DE EJERCICIO (1 SOLA LÍNEA ELEVADA SOBRE EL MENÚ) */}
+          {/* BARRA FLOTANTE 1: CUENTA ATRÁS DE EJERCICIO */}
           {exerciseTimer.isRunning && (
             <div className="fixed floating-bar-pos left-1/2 -translate-x-1/2 w-full max-w-md z-40 px-2.5">
               <div className="bg-zinc-900/95 backdrop-blur-xl border border-orange-400 rounded-xl px-2.5 py-2 shadow-2xl space-y-1.5">
@@ -2478,7 +2666,7 @@
             </div>
           )}
 
-          {/* BARRA FLOTANTE 2: TEMPORIZADOR DE DESCANSO (1 SOLA LÍNEA ELEVADA SOBRE EL MENÚ) */}
+          {/* BARRA FLOTANTE 2: TEMPORIZADOR DE DESCANSO */}
           {restTimer.isRunning && !exerciseTimer.isRunning && (
             <div className="fixed floating-bar-pos left-1/2 -translate-x-1/2 w-full max-w-md z-40 px-2.5">
               <div className="bg-zinc-900/95 backdrop-blur-xl border border-sky-400 rounded-xl px-2.5 py-2 shadow-2xl space-y-1.5">
@@ -2548,7 +2736,7 @@
                     >
                       <div className="min-w-0 flex-1">
                         <p className="font-bold text-xs text-white truncate">
-                          {ex.name} {ex.isTimed ? '⏳' : ''}
+                          {ex.name} {ex.isUnilateral ? '🦵' : ''} {ex.isTimed ? '⏳' : ''}
                         </p>
                         <p className="text-[10px] text-zinc-400 truncate">{ex.category}</p>
                       </div>
