@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v2.8 — Fuerza & Recuperación</title>
+  <title>PulseLift v2.9 — Fuerza & Recuperación</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -186,9 +186,9 @@
     };
 
     // ==========================================
-    // 2. BASE DE DATOS DE EJERCICIOS (ESPAÑOL + UNILATERAL POR PIERNA)
+    // 2. BASE DE DATOS DE EJERCICIOS (CON NUEVOS DE DESCARGA Y CORE)
     // ==========================================
-    const EXERCISE_DATABASE = [
+    const BASE_EXERCISE_DATABASE = [
       // Pliometría y Carrera
       { id: 'plyo_1', name: 'Toques Rápidos al Escalón (Soccer Taps)', category: 'Pliometría y Carrera', equipment: 'Escalón / Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
       { id: 'plyo_2', name: 'Pasos Rápidos Dentro-Fuera con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas', isTimed: true, defaultDuration: 30, isUnilateral: false },
@@ -201,24 +201,32 @@
       { id: 'plyo_9', name: 'Escaladores', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
       { id: 'plyo_10', name: 'Salto al Cajón con Bajada Controlada', category: 'Pliometría y Carrera', equipment: 'Banco / Cajón', isTimed: false, isUnilateral: false },
 
-      // Fuerza Inferior
+      // Fuerza Inferior y Estabilidad Pélvica
       { id: 'low_1', name: 'Sentadilla con Peso Corporal (Controlada)', category: 'Fuerza Inferior', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
       { id: 'low_2', name: 'Elevación Lateral de Pierna Tumbado', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Banda', isTimed: false, isUnilateral: true },
       { id: 'low_3', name: 'Sentadilla Búlgara / Split Squat', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
       { id: 'low_4', name: 'Peso Muerto Rumano a 1 Pierna (SL RDL)', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
-      { id: 'low_5', name: 'Elevación de Gemelos', category: 'Fuerza Inferior', equipment: 'Mancuernas / Peso Corporal', isTimed: false, isUnilateral: false },
+      { id: 'low_5', name: 'Elevación de Gemelos (2 Piernas)', category: 'Fuerza Inferior', equipment: 'Mancuernas / Peso Corporal', isTimed: false, isUnilateral: false },
       { id: 'low_6', name: 'Marcha de Flexor de Cadera con Banda', category: 'Fuerza Inferior', equipment: 'Bandas / Polea Baja', isTimed: false, isUnilateral: true },
       { id: 'low_7', name: 'Puente de Glúteos (1s pausa arriba)', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Esterilla', isTimed: false, isUnilateral: false },
+      { id: 'low_8', name: 'Peso Muerto Rumano con Mancuernas (Bilateral)', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
+      { id: 'low_9', name: 'Puente de Glúteo con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband / Esterilla', isTimed: false, isUnilateral: false },
+      { id: 'low_10', name: 'Pasos Laterales (Monster Walks) con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: false },
+      { id: 'low_11', name: 'Elevación de Gemelos a 1 Pierna', category: 'Fuerza Inferior', equipment: 'Banco / Escalón / Mancuerna', isTimed: false, isUnilateral: true },
 
       // Fuerza Superior
       { id: 'upp_1', name: 'Dominadas (Agarre Prono)', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
       { id: 'upp_2', name: 'Dominadas Supinas (Bíceps)', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
-      { id: 'upp_3', name: 'Flexiones de Pecho (Con Peso Añadido)', category: 'Fuerza Superior', equipment: 'Lastre / Chaleco', isTimed: false, isUnilateral: false },
+      { id: 'upp_3', name: 'Flexiones de Pecho', category: 'Fuerza Superior', equipment: 'Peso Corporal / Lastre', isTimed: false, isUnilateral: false },
       { id: 'upp_4', name: 'Press de Banca con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas / Banco', isTimed: false, isUnilateral: false },
       { id: 'upp_5', name: 'Remo Sentado en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
       { id: 'upp_6', name: 'Elevación Lateral de Hombro en Polea', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
       { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
       { id: 'upp_8', name: 'Jalón de Tríceps con Cuerda en Polea Alta', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
+
+      // Core y Estabilidad
+      { id: 'core_1', name: 'Dead Bugs (Core Estabilidad)', category: 'Core y Estabilidad', equipment: 'Esterilla / Peso Corporal', isTimed: false, isUnilateral: false },
+      { id: 'core_2', name: 'Plancha Abdominal en Banco / Suelo', category: 'Core y Estabilidad', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 40, isUnilateral: false },
 
       // Movilidad y Recuperación (Rodillo/Estiramientos)
       { id: 'mob_1', name: 'Estiramiento Flexor de Cadera Arrodillado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
@@ -234,9 +242,10 @@
 
     const CATEGORIES = [
       'Todas',
-      'Pliometría y Carrera',
       'Fuerza Inferior',
       'Fuerza Superior',
+      'Core y Estabilidad',
+      'Pliometría y Carrera',
       'Movilidad y Recuperación (Rodillo/Estiramientos)'
     ];
 
@@ -247,10 +256,91 @@
       HISTORY: 'pulselift_history_v2',
       ACTIVE_WORKOUT: 'pulselift_active_workout_v2',
       DEFAULT_REST: 'pulselift_default_rest_v2',
-      MIGRATED_V27: 'pulselift_migrated_v27'
+      CUSTOM_EXERCISES: 'pulselift_custom_exercises_v1',
+      MIGRATED_V29: 'pulselift_migrated_v29'
+    };
+
+    const ROUTINE_DESCARGA_ARTICULAR = {
+      id: 'rutina_4_descarga_articular',
+      name: 'Full Body - Protección Articular (Descarga)',
+      subtitle: 'Semanas de descarga • Cero impacto articular en rodilla',
+      exerciseConfigs: [
+        {
+          exerciseId: 'upp_1',
+          targetSets: 3,
+          defaultReps: 10,
+          isUnilateral: false,
+          isSupersetWithNext: true,
+          isTimed: false,
+          targetSeconds: 30,
+          note: 'Bloque 1 (Superserie): 3 x Máx reps (sin lastre, pasando directo a flexiones)'
+        },
+        {
+          exerciseId: 'upp_3',
+          targetSets: 3,
+          defaultReps: 15,
+          isUnilateral: false,
+          isSupersetWithNext: false,
+          isTimed: false,
+          targetSeconds: 30,
+          note: 'Bloque 1 (Fin Superserie): 3 x Máx reps. Estímulo de torso sin estrés residual'
+        },
+        {
+          exerciseId: 'low_8',
+          targetSets: 3,
+          defaultReps: 12,
+          isUnilateral: false,
+          isSupersetWithNext: false,
+          isTimed: false,
+          targetSeconds: 30,
+          note: 'Bloque 2: 3 x 10-12 reps. Rodilla en ligera flexión estática, bisagra pura de cadera (isquios/glúteo)'
+        },
+        {
+          exerciseId: 'low_9',
+          targetSets: 3,
+          defaultReps: 18,
+          isUnilateral: false,
+          isSupersetWithNext: false,
+          isTimed: false,
+          targetSeconds: 30,
+          note: 'Bloque 2: 3 x 15-20 reps. Miniband sobre rodillas, empuja rodillas hacia fuera al subir apretando glúteo'
+        },
+        {
+          exerciseId: 'low_10',
+          targetSets: 3,
+          defaultReps: 15,
+          isUnilateral: false,
+          isSupersetWithNext: false,
+          isTimed: false,
+          targetSeconds: 30,
+          note: 'Bloque 3: 3 x 15 pasos por lado (Ida y vuelta). Banda en tobillos o rodillas manteniendo tensión constante'
+        },
+        {
+          exerciseId: 'low_11',
+          targetSets: 3,
+          defaultReps: 18,
+          isUnilateral: true,
+          isSupersetWithNext: false,
+          isTimed: false,
+          targetSeconds: 30,
+          note: 'Bloque 4: 3 x 15-20 reps por pierna en escalón/banco. Pierna extendida para no cargar el tendón'
+        },
+        {
+          exerciseId: 'core_1',
+          targetSets: 3,
+          defaultReps: 10,
+          isUnilateral: false,
+          isSupersetWithNext: false,
+          isTimed: false,
+          targetSeconds: 30,
+          note: 'Bloque 4: 3 x 10 reps por lado (20 alternas controladas). Zona lumbar pegada al suelo'
+        }
+      ],
+      createdAt: new Date().toISOString()
     };
 
     const DEFAULT_ROUTINES = [
+      ROUTINE_DESCARGA_ARTICULAR,
       {
         id: 'rutina_1_post_plio',
         name: 'RUTINA 1: Fuerza Post-Pliometría (~10m)',
@@ -338,66 +428,12 @@
       });
     };
 
-    const getExerciseById = (id) =>
-      EXERCISE_DATABASE.find((ex) => ex.id === id) || {
-        id,
-        name: 'Ejercicio Personalizado',
-        category: 'General',
-        equipment: '',
-        isTimed: false,
-        isUnilateral: false
-      };
-
     const getCategoryBadgeStyle = (category) => {
       if (category.includes('Pliometría')) return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
       if (category.includes('Inferior')) return 'bg-lime-500/15 text-lime-400 border-lime-500/30';
       if (category.includes('Superior')) return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+      if (category.includes('Core')) return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
       return 'bg-purple-500/15 text-purple-400 border-purple-500/30';
-    };
-
-    const normalizeRoutinesList = (list) => {
-      if (!Array.isArray(list)) return DEFAULT_ROUTINES;
-      return list.map((r) => {
-        if (Array.isArray(r.exerciseConfigs)) {
-          return {
-            ...r,
-            subtitle: r.subtitle || '',
-            exerciseConfigs: r.exerciseConfigs.map((cfg) => {
-              const exInfo = getExerciseById(cfg.exerciseId);
-              return {
-                exerciseId: cfg.exerciseId,
-                targetSets: Number(cfg.targetSets) || 2,
-                defaultReps: Number(cfg.defaultReps) || 10,
-                isUnilateral: cfg.isUnilateral !== undefined ? Boolean(cfg.isUnilateral) : Boolean(exInfo.isUnilateral),
-                isSupersetWithNext: Boolean(cfg.isSupersetWithNext),
-                isTimed: cfg.isTimed !== undefined ? Boolean(cfg.isTimed) : Boolean(exInfo.isTimed),
-                targetSeconds: Number(cfg.targetSeconds) || exInfo.defaultDuration || 30,
-                note: cfg.note || ''
-              };
-            })
-          };
-        }
-        const ids = Array.isArray(r.exerciseIds) ? r.exerciseIds : [];
-        return {
-          id: r.id || 'routine_' + Date.now(),
-          name: r.name || 'Rutina',
-          subtitle: r.subtitle || '',
-          exerciseConfigs: ids.map((id) => {
-            const exInfo = getExerciseById(id);
-            return {
-              exerciseId: id,
-              targetSets: 2,
-              defaultReps: 10,
-              isUnilateral: Boolean(exInfo.isUnilateral),
-              isSupersetWithNext: false,
-              isTimed: Boolean(exInfo.isTimed),
-              targetSeconds: exInfo.defaultDuration || 30,
-              note: ''
-            };
-          }),
-          createdAt: r.createdAt || new Date().toISOString()
-        };
-      });
     };
 
     const buildSetsForExercise = (exId, targetSetsCount, isTimed, isUnilateral, defaultSecs, fallbackReps, getPrevFn) => {
@@ -452,28 +488,90 @@
     function App() {
       const [activeTab, setActiveTab] = useState('routines');
 
+      // Ejercicios personalizados creados por el usuario desde el móvil
+      const [customExercises, setCustomExercises] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEYS.CUSTOM_EXERCISES);
+          return saved ? JSON.parse(saved) : [];
+        } catch (e) {
+          return [];
+        }
+      });
+
+      const allExercises = useMemo(() => {
+        return [...BASE_EXERCISE_DATABASE, ...customExercises];
+      }, [customExercises]);
+
+      const getExerciseById = useCallback(
+        (id) =>
+          allExercises.find((ex) => ex.id === id) || {
+            id,
+            name: 'Ejercicio Personalizado',
+            category: 'General',
+            equipment: 'Libre',
+            isTimed: false,
+            isUnilateral: false
+          },
+        [allExercises]
+      );
+
+      const normalizeRoutinesList = useCallback(
+        (list) => {
+          if (!Array.isArray(list)) return DEFAULT_ROUTINES;
+          return list.map((r) => {
+            if (Array.isArray(r.exerciseConfigs)) {
+              return {
+                ...r,
+                subtitle: r.subtitle || '',
+                exerciseConfigs: r.exerciseConfigs.map((cfg) => {
+                  const exInfo =
+                    BASE_EXERCISE_DATABASE.find((e) => e.id === cfg.exerciseId) ||
+                    customExercises.find((e) => e.id === cfg.exerciseId) ||
+                    {};
+                  return {
+                    exerciseId: cfg.exerciseId,
+                    targetSets: Number(cfg.targetSets) || 2,
+                    defaultReps: Number(cfg.defaultReps) || 10,
+                    isUnilateral:
+                      cfg.isUnilateral !== undefined
+                        ? Boolean(cfg.isUnilateral)
+                        : Boolean(exInfo.isUnilateral),
+                    isSupersetWithNext: Boolean(cfg.isSupersetWithNext),
+                    isTimed:
+                      cfg.isTimed !== undefined ? Boolean(cfg.isTimed) : Boolean(exInfo.isTimed),
+                    targetSeconds: Number(cfg.targetSeconds) || exInfo.defaultDuration || 30,
+                    note: cfg.note || ''
+                  };
+                })
+              };
+            }
+            return r;
+          });
+        },
+        [customExercises]
+      );
+
       const [routines, setRoutines] = useState(() => {
         try {
-          const alreadyMigratedV27 = localStorage.getItem(STORAGE_KEYS.MIGRATED_V27);
+          const alreadyMigratedV29 = localStorage.getItem(STORAGE_KEYS.MIGRATED_V29);
           const savedV2 = localStorage.getItem(STORAGE_KEYS.ROUTINES);
 
           if (savedV2) {
-            const parsed = normalizeRoutinesList(JSON.parse(savedV2));
-            if (!alreadyMigratedV27) {
-              const customOnly = parsed.filter(
-                (r) =>
-                  !r.id.startsWith('routine_default_') &&
-                  !DEFAULT_ROUTINES.some((def) => def.id === r.id)
+            const parsed = JSON.parse(savedV2);
+            // Inyectar automáticamente la nueva rutina "Full Body - Protección Articular (Descarga)" sin borrar las rutinas del usuario
+            if (!alreadyMigratedV29) {
+              const withoutDescarga = parsed.filter(
+                (r) => r.id !== ROUTINE_DESCARGA_ARTICULAR.id
               );
-              const merged = [...DEFAULT_ROUTINES, ...customOnly];
-              localStorage.setItem(STORAGE_KEYS.MIGRATED_V27, 'true');
+              const merged = [ROUTINE_DESCARGA_ARTICULAR, ...withoutDescarga];
+              localStorage.setItem(STORAGE_KEYS.MIGRATED_V29, 'true');
               localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(merged));
               return merged;
             }
             return parsed;
           }
 
-          localStorage.setItem(STORAGE_KEYS.MIGRATED_V27, 'true');
+          localStorage.setItem(STORAGE_KEYS.MIGRATED_V29, 'true');
           return DEFAULT_ROUTINES;
         } catch (e) {
           return DEFAULT_ROUTINES;
@@ -549,6 +647,15 @@
       const [categoryFilter, setCategoryFilter] = useState('Todas');
       const [searchQuery, setSearchQuery] = useState('');
       const [showAddExerciseModal, setShowAddExerciseModal] = useState(false);
+
+      // Modal para crear un ejercicio nuevo desde la propia App
+      const [showNewExerciseModal, setShowNewExerciseModal] = useState(false);
+      const [customExName, setCustomExName] = useState('');
+      const [customExCategory, setCustomExCategory] = useState('Fuerza Inferior');
+      const [customExEquipment, setCustomExEquipment] = useState('Mancuernas / Banda');
+      const [customExUnilateral, setCustomExUnilateral] = useState(false);
+      const [customExTimed, setCustomExTimed] = useState(false);
+
       const [elapsedSeconds, setElapsedSeconds] = useState(0);
       const [toastMsg, setToastMsg] = useState(null);
 
@@ -786,7 +893,7 @@
 
           return { ...prev, exercises: updatedExercises };
         });
-      }, [defaultRestSeconds, startRestTimer, showToast]);
+      }, [defaultRestSeconds, getExerciseById, startRestTimer, showToast]);
 
       useEffect(() => {
         if (!exerciseTimer.isRunning || exerciseTimer.isPaused || !exerciseTimer.endTime) return;
@@ -829,6 +936,10 @@
       useEffect(() => {
         localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(routines));
       }, [routines]);
+
+      useEffect(() => {
+        localStorage.setItem(STORAGE_KEYS.CUSTOM_EXERCISES, JSON.stringify(customExercises));
+      }, [customExercises]);
 
       useEffect(() => {
         localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(history));
@@ -882,8 +993,47 @@
       }, [history]);
 
       // ==========================================
-      // 9. EDITOR DE RUTINAS (CON CAMPO DE NOTAS 📌 EDITABLE)
+      // 9. CREAR EJERCICIO PROPIO Y EDITOR DE RUTINAS
       // ==========================================
+      const handleCreateCustomExercise = () => {
+        if (!customExName.trim()) {
+          showToast('Escribe el nombre del ejercicio');
+          return;
+        }
+        const newEx = {
+          id: 'custom_' + Date.now(),
+          name: customExName.trim(),
+          category: customExCategory,
+          equipment: customExEquipment.trim() || 'Peso Corporal / Libre',
+          isTimed: customExTimed,
+          defaultDuration: 30,
+          isUnilateral: customExUnilateral
+        };
+
+        setCustomExercises((prev) => [newEx, ...prev]);
+
+        // Si el usuario estaba creando/editando una rutina, lo seleccionamos automáticamente
+        if (isCreatingRoutine) {
+          setRoutineConfigs((prev) => [
+            ...prev,
+            {
+              exerciseId: newEx.id,
+              targetSets: 3,
+              defaultReps: 10,
+              isUnilateral: newEx.isUnilateral,
+              isSupersetWithNext: false,
+              isTimed: newEx.isTimed,
+              targetSeconds: 30,
+              note: ''
+            }
+          ]);
+        }
+
+        setCustomExName('');
+        setShowNewExerciseModal(false);
+        showToast(`✅ Ejercicio "${newEx.name}" añadido al catálogo`);
+      };
+
       const openCreateRoutine = (routineToEdit = null) => {
         if (routineToEdit) {
           const normalized = normalizeRoutinesList([routineToEdit])[0];
@@ -913,7 +1063,7 @@
             ...prev,
             {
               exerciseId,
-              targetSets: 2,
+              targetSets: 3,
               defaultReps: 10,
               isUnilateral: Boolean(exInfo.isUnilateral),
               isSupersetWithNext: false,
@@ -959,7 +1109,6 @@
         );
       };
 
-      // Nuevo: Actualizar la nota 📌 de un ejercicio en el editor de rutinas
       const updateConfigNote = (exerciseId, noteText) => {
         setRoutineConfigs((prev) =>
           prev.map((c) =>
@@ -1050,14 +1199,14 @@
         }
       };
 
-      const restoreOfficialThreeRoutines = () => {
+      const restoreOfficialRoutines = () => {
         setRoutines((prev) => {
           const customOnly = prev.filter(
             (r) => !DEFAULT_ROUTINES.some((def) => def.id === r.id)
           );
           return [...DEFAULT_ROUTINES, ...customOnly];
         });
-        showToast('✅ Las 3 rutinas oficiales se han restaurado');
+        showToast('✅ Las 4 rutinas base (incluida Descarga Articular) están listas');
       };
 
       const handleDeleteHistorySession = (sessionId) => {
@@ -1138,14 +1287,12 @@
         });
       };
 
-      // Nuevo: Editar la nota 📌 directamente durante el entrenamiento y sincronizarla con la rutina guardada
       const updateLiveExerciseNote = (exerciseIndex, noteText) => {
         setActiveWorkout((prev) => {
           if (!prev) return prev;
           const targetExId = prev.exercises[exerciseIndex]?.exerciseId;
           const parentRoutineId = prev.routineId;
 
-          // Guardar también en la rutina original para que quede fija para futuros entrenos
           if (parentRoutineId && targetExId) {
             setRoutines((prevRoutines) =>
               prevRoutines.map((r) => {
@@ -1521,7 +1668,7 @@
         const totalHistoricalVolume = history.reduce((acc, s) => acc + (Number(s.totalVolume) || 0), 0);
         const backupPayload = {
           app: 'PulseLift PWA',
-          version: '2.8.0',
+          version: '2.9.0',
           exportedAt: new Date().toISOString(),
           metrics: {
             totalSessions: history.length,
@@ -1532,7 +1679,8 @@
             [STORAGE_KEYS.ROUTINES]: routines,
             [STORAGE_KEYS.HISTORY]: history,
             [STORAGE_KEYS.ACTIVE_WORKOUT]: activeWorkout,
-            [STORAGE_KEYS.DEFAULT_REST]: defaultRestSeconds
+            [STORAGE_KEYS.DEFAULT_REST]: defaultRestSeconds,
+            [STORAGE_KEYS.CUSTOM_EXERCISES]: customExercises
           }
         };
 
@@ -1558,6 +1706,9 @@
           try {
             const parsed = JSON.parse(e.target.result);
             const dataRoot = parsed.localStorageData || parsed;
+
+            const importedCustomEx = dataRoot[STORAGE_KEYS.CUSTOM_EXERCISES] || [];
+            setCustomExercises(importedCustomEx);
 
             const rawRoutines =
               dataRoot[STORAGE_KEYS.ROUTINES] ||
@@ -1600,14 +1751,14 @@
       };
 
       const filteredExercises = useMemo(() => {
-        return EXERCISE_DATABASE.filter((ex) => {
+        return allExercises.filter((ex) => {
           const matchesCat = categoryFilter === 'Todas' || ex.category === categoryFilter;
           const matchesQuery =
             ex.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             ex.equipment.toLowerCase().includes(searchQuery.toLowerCase());
           return matchesCat && matchesQuery;
         });
-      }, [categoryFilter, searchQuery]);
+      }, [allExercises, categoryFilter, searchQuery]);
 
       const globalMetrics = useMemo(() => {
         const totalVol = history.reduce((sum, item) => sum + (Number(item.totalVolume) || 0), 0);
@@ -1647,7 +1798,7 @@
                   PulseLift
                 </h1>
                 <span className="text-[9px] font-black bg-lime-400/20 text-lime-400 border border-lime-400/40 px-1 py-0.5 rounded shrink-0">
-                  v2.8
+                  v2.9
                 </span>
               </div>
             </div>
@@ -1705,7 +1856,7 @@
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="text-base font-bold text-white">Mis Rutinas</h2>
-                    <p className="text-[11px] text-zinc-400 truncate">Notas 📌 editables por ejercicio</p>
+                    <p className="text-[11px] text-zinc-400 truncate">Incluye Descarga Articular y Notas 📌</p>
                   </div>
                   <button
                     onClick={() => openCreateRoutine(null)}
@@ -1719,10 +1870,10 @@
                   <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 text-center space-y-3">
                     <p className="text-zinc-400 text-xs">No tienes rutinas guardadas.</p>
                     <button
-                      onClick={restoreOfficialThreeRoutines}
+                      onClick={restoreOfficialRoutines}
                       className="bg-lime-400 text-zinc-950 font-bold px-4 py-2.5 rounded-xl text-xs"
                     >
-                      Cargar mis 3 Rutinas Base
+                      Cargar mis 4 Rutinas Base
                     </button>
                   </div>
                 ) : (
@@ -1780,6 +1931,11 @@
                                     {idx + 1}. {ex.name}
                                   </span>
                                   <div className="flex items-center gap-1 shrink-0">
+                                    {cfg.isSupersetWithNext && (
+                                      <span className="text-[9px] bg-sky-500 text-zinc-950 font-black px-1 py-0.5 rounded">
+                                        ⚡SUPER
+                                      </span>
+                                    )}
                                     {isTimed && (
                                       <span className="text-[9px] bg-orange-500/20 text-orange-300 border border-orange-500/40 font-bold px-1 py-0.5 rounded">
                                         ⏳{cfg.targetSeconds || 30}s
@@ -1820,7 +1976,7 @@
               </div>
             )}
 
-            {/* SUB-VISTA: CREAR / EDITAR RUTINA (CON NOTA 📌 EDITABLE EN CADA EJERCICIO) */}
+            {/* SUB-VISTA: CREAR / EDITAR RUTINA */}
             {activeTab === 'routines' && isCreatingRoutine && (
               <div className="space-y-3.5">
                 <div className="flex items-center justify-between bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 sticky top-[52px] z-20">
@@ -1850,7 +2006,7 @@
                       type="text"
                       value={newRoutineName}
                       onChange={(e) => setNewRoutineName(e.target.value)}
-                      placeholder="Ej. Full body y pliometría"
+                      placeholder="Ej. Full Body - Protección Articular"
                       className="w-full bg-zinc-950 border border-zinc-700 focus:border-lime-400 rounded-lg px-3 py-2 text-sm text-white outline-none"
                     />
                   </div>
@@ -1862,20 +2018,29 @@
                       type="text"
                       value={newRoutineSubtitle}
                       onChange={(e) => setNewRoutineSubtitle(e.target.value)}
-                      placeholder="Ej. Hacer tras pliometría / Sábado o domingo..."
+                      placeholder="Ej. Semanas de descarga / Sábado o domingo..."
                       className="w-full bg-zinc-950 border border-zinc-800 focus:border-lime-400 rounded-lg px-3 py-1.5 text-xs text-lime-300 outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar ejercicio en español..."
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Buscar ejercicio en español..."
+                      className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewExerciseModal(true)}
+                      className="bg-sky-500/20 border border-sky-500/50 text-sky-300 font-bold text-xs px-3 py-2 rounded-xl shrink-0"
+                    >
+                      + Crear Ejercicio
+                    </button>
+                  </div>
 
                   <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                     {CATEGORIES.map((cat) => (
@@ -1955,7 +2120,6 @@
 
                         {isSelected && cfg && (
                           <div className="mt-2.5 pt-2.5 border-t border-zinc-800/90 space-y-2.5">
-                            {/* CAMPO DE NOTA 📌 EDITABLE */}
                             <div>
                               <label className="block text-[10px] font-bold text-amber-300 mb-1">
                                 📌 Nota / Repeticiones / Agarre / Pauta:
@@ -1964,7 +2128,7 @@
                                 type="text"
                                 value={cfg.note || ''}
                                 onChange={(e) => updateConfigNote(ex.id, e.target.value)}
-                                placeholder="Ej: 3x10-12 reps, agarre neutro, pausa 1s arriba..."
+                                placeholder="Ej: 3x15-20 reps, miniband sobre rodillas..."
                                 className="w-full bg-zinc-950 border border-amber-500/40 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-amber-200 placeholder-zinc-600 outline-none"
                               />
                             </div>
@@ -2097,7 +2261,7 @@
               </div>
             )}
 
-            {/* VISTA 2: ENTRENAMIENTO EN VIVO (CON NOTA 📌 VISIBLE Y EDITABLE EN VIVO) */}
+            {/* VISTA 2: ENTRENAMIENTO EN VIVO */}
             {activeTab === 'workout' && (
               <div>
                 {!activeWorkout ? (
@@ -2631,39 +2795,35 @@
                 <div>
                   <h2 className="text-base font-bold text-white">Ajustes y Respaldo</h2>
                   <p className="text-[11px] text-zinc-400">
-                    Versión 2.8 — Notas 📌 Editables + Series Izq/Der + Audio Compatible
+                    Versión 2.9 — Rutina Descarga Articular + Creador de Ejercicios
                   </p>
                 </div>
 
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
-                  <h3 className="font-bold text-xs text-white">🎵 Probar Pitido sin cortar tu Música/Podcast</h3>
+                  <h3 className="font-bold text-xs text-white">➕ Crear Ejercicio Propio</h3>
                   <p className="text-[11px] text-zinc-400">
-                    Pon música o un podcast en segundo plano y pulsa aquí para comprobar que suena encima sin pausarlo:
+                    Añade cualquier ejercicio nuevo al catálogo directamente desde el iPhone:
                   </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      startAudioKeepAlive();
-                      triggerSoundAlert('alarm');
-                      showToast('🔔 Pitido mezclado con tu audio');
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-orange-400 text-zinc-950 font-black text-xs shadow"
+                    onClick={() => setShowNewExerciseModal(true)}
+                    className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-black text-xs shadow"
                   >
-                    🔊 Probar Pitido ahora
+                    + Crear Ejercicio Nuevo en la Base de Datos
                   </button>
                 </div>
 
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
-                  <h3 className="font-bold text-xs text-white">📋 Mis 3 Rutinas Oficiales (con Izq/Der)</h3>
+                  <h3 className="font-bold text-xs text-white">📋 Cargar las 4 Rutinas Oficiales</h3>
                   <p className="text-[11px] text-zinc-400">
-                    Si quieres restaurar las 3 rutinas base con el desglose por pierna (Post-Pliometría, Fin de Semana y Descarga Nocturna):
+                    Incluye la nueva rutina "Full Body - Protección Articular (Descarga)" junto a las otras 3 rutinas base:
                   </p>
                   <button
                     type="button"
-                    onClick={restoreOfficialThreeRoutines}
+                    onClick={restoreOfficialRoutines}
                     className="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-lime-400 font-bold text-xs border border-zinc-700"
                   >
-                    ➕ Restaurar las 3 Rutinas Base
+                    ➕ Restaurar / Cargar las 4 Rutinas Oficiales
                   </button>
                 </div>
 
@@ -2704,7 +2864,7 @@
                     onClick={forceAppReload}
                     className="w-full py-2.5 rounded-xl bg-zinc-800 text-zinc-200 font-bold text-xs"
                   >
-                    🔄 Forzar recarga de última versión (v2.8)
+                    🔄 Forzar recarga de última versión (v2.9)
                   </button>
                 </div>
               </div>
@@ -2813,6 +2973,102 @@
             </div>
           )}
 
+          {/* MODAL: CREAR EJERCICIO PERSONALIZADO */}
+          {showNewExerciseModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-zinc-900 border border-zinc-700 w-full max-w-sm rounded-2xl p-4 space-y-3 shadow-2xl">
+                <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
+                  <h3 className="font-bold text-sm text-white">Crear Ejercicio Nuevo</h3>
+                  <button
+                    onClick={() => setShowNewExerciseModal(false)}
+                    className="text-zinc-400 text-xs font-bold px-2 py-1"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                      Nombre del Ejercicio
+                    </label>
+                    <input
+                      type="text"
+                      value={customExName}
+                      onChange={(e) => setCustomExName(e.target.value)}
+                      placeholder="Ej. Paseo del Granjero con Mancuernas"
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                      Categoría
+                    </label>
+                    <select
+                      value={customExCategory}
+                      onChange={(e) => setCustomExCategory(e.target.value)}
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                    >
+                      {CATEGORIES.filter((c) => c !== 'Todas').map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                      Equipamiento
+                    </label>
+                    <input
+                      type="text"
+                      value={customExEquipment}
+                      onChange={(e) => setCustomExEquipment(e.target.value)}
+                      placeholder="Ej. Mancuernas / Miniband / Polea"
+                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setCustomExUnilateral(!customExUnilateral)}
+                      className={`py-2 px-2 rounded-lg text-[11px] font-bold border ${
+                        customExUnilateral
+                          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                          : 'bg-zinc-950 border-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      {customExUnilateral ? '🦵 Unilateral (Izq/Der)' : '🧍 Bilateral'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setCustomExTimed(!customExTimed)}
+                      className={`py-2 px-2 rounded-lg text-[11px] font-bold border ${
+                        customExTimed
+                          ? 'bg-orange-500/20 border-orange-400 text-orange-300'
+                          : 'bg-zinc-950 border-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      {customExTimed ? '⏳ Por Tiempo (Segs)' : '🔢 Por Repeticiones'}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCreateCustomExercise}
+                  className="w-full py-3 rounded-xl bg-lime-400 text-zinc-950 font-black text-xs shadow-lg"
+                >
+                  Guardar Ejercicio en el Catálogo
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* MODAL: AÑADIR EJERCICIO EN VIVO */}
           {showAddExerciseModal && (
             <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
@@ -2827,7 +3083,7 @@
                   </button>
                 </div>
                 <div className="overflow-y-auto space-y-1.5 pr-1">
-                  {EXERCISE_DATABASE.map((ex) => (
+                  {allExercises.map((ex) => (
                     <button
                       key={ex.id}
                       onClick={() => addExerciseToActiveWorkout(ex.id)}
