@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v2.9 — Fuerza & Recuperación</title>
+  <title>PulseLift v3.0 — Fuerza & Recuperación</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -186,7 +186,7 @@
     };
 
     // ==========================================
-    // 2. BASE DE DATOS DE EJERCICIOS (CON NUEVOS DE DESCARGA Y CORE)
+    // 2. BASE DE DATOS DE EJERCICIOS (+ PRESS MILITAR CON MANCUERNAS)
     // ==========================================
     const BASE_EXERCISE_DATABASE = [
       // Pliometría y Carrera
@@ -219,6 +219,7 @@
       { id: 'upp_2', name: 'Dominadas Supinas (Bíceps)', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
       { id: 'upp_3', name: 'Flexiones de Pecho', category: 'Fuerza Superior', equipment: 'Peso Corporal / Lastre', isTimed: false, isUnilateral: false },
       { id: 'upp_4', name: 'Press de Banca con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas / Banco', isTimed: false, isUnilateral: false },
+      { id: 'upp_9', name: 'Press Militar con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
       { id: 'upp_5', name: 'Remo Sentado en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
       { id: 'upp_6', name: 'Elevación Lateral de Hombro en Polea', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
       { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
@@ -384,8 +385,56 @@
     ];
 
     // ==========================================
-    // 3. UTILIDADES DE FORMATO
+    // 3. UTILIDADES DE FORMATO Y SEMANAS (LUNES A DOMINGO)
     // ==========================================
+    const getMondayOfWeek = (dateInput) => {
+      const d = new Date(dateInput);
+      if (isNaN(d.getTime())) return null;
+      d.setHours(0, 0, 0, 0);
+      const day = d.getDay(); // 0=Dom, 1=Lun ... 6=Sáb
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      return d;
+    };
+
+    const formatLocalYMD = (d) => {
+      if (!d) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    const formatShortDayMonth = (d) => {
+      if (!d) return '';
+      return `${d.getDate()}/${d.getMonth() + 1}`;
+    };
+
+    const formatWeekRangeLabel = (mondayDate) => {
+      const sundayDate = new Date(mondayDate);
+      sundayDate.setDate(sundayDate.getDate() + 6);
+      const opts = { day: 'numeric', month: 'short' };
+      return `${mondayDate.toLocaleDateString('es-ES', opts)} – ${sundayDate.toLocaleDateString('es-ES', opts)}`;
+    };
+
+    const formatCompactKg = (kg) => {
+      const val = Math.round(Number(kg) || 0);
+      if (val >= 1000) {
+        return (val / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      }
+      return String(val);
+    };
+
+    const formatWeeklyMinutes = (totalMinutes) => {
+      const mins = Math.round(Number(totalMinutes) || 0);
+      if (mins >= 60) {
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return m > 0 ? `${h}h ${m}m` : `${h}h`;
+      }
+      return `${mins} m`;
+    };
+
     const formatClock = (totalSeconds) => {
       const s = Math.max(0, Number(totalSeconds) || 0);
       const hrs = Math.floor(s / 3600);
@@ -483,12 +532,76 @@
     };
 
     // ==========================================
-    // 4. COMPONENTE PRINCIPAL
+    // 4. COMPONENTE DE GRÁFICO DE BARRAS SEMANAL
+    // ==========================================
+    function WeeklyBarChart({ title, subtitle, data, valueKey, colorBar, colorActiveBar, formatValue, unitLabel }) {
+      const maxVal = Math.max(...data.map((d) => d[valueKey]), 1);
+      const totalPeriod = data.reduce((acc, d) => acc + d[valueKey], 0);
+
+      return (
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3 shadow-md">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-xs text-white">{title}</h3>
+              <p className="text-[10px] text-zinc-400">{subtitle}</p>
+            </div>
+            <div className="text-right shrink-0">
+              <span className="text-[9px] uppercase text-zinc-500 font-bold block">8 sem.</span>
+              <span className="text-xs font-black text-zinc-200">
+                {formatValue(totalPeriod)} {unitLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-8 gap-1.5 items-end pt-3 pb-1 px-0.5 h-36 bg-zinc-950/70 border border-zinc-800/70 rounded-xl">
+            {data.map((week, idx) => {
+              const val = week[valueKey];
+              const pct = val > 0 ? Math.max(8, Math.round((val / maxVal) * 100)) : 2;
+              const isCurrent = idx === data.length - 1;
+
+              return (
+                <div key={week.key} className="flex flex-col items-center justify-end h-full">
+                  <span
+                    className={`text-[9px] font-bold mb-1 leading-none ${
+                      val > 0 ? (isCurrent ? 'text-white' : 'text-zinc-300') : 'text-zinc-600'
+                    }`}
+                  >
+                    {val > 0 ? formatValue(val) : '0'}
+                  </span>
+                  <div className="w-full flex-1 flex items-end justify-center px-0.5">
+                    <div
+                      className={`w-full rounded-t-md transition-all duration-300 ${
+                        val === 0
+                          ? 'bg-zinc-800/80'
+                          : isCurrent
+                          ? colorActiveBar
+                          : colorBar
+                      }`}
+                      style={{ height: `${pct}%` }}
+                      title={`Semana ${week.rangeLabel}: ${val} ${unitLabel}`}
+                    />
+                  </div>
+                  <span
+                    className={`text-[8px] mt-1.5 font-semibold tracking-tighter leading-none ${
+                      isCurrent ? 'text-lime-400 font-black' : 'text-zinc-500'
+                    }`}
+                  >
+                    {isCurrent ? 'Act.' : week.shortLabel}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    // ==========================================
+    // 5. COMPONENTE PRINCIPAL
     // ==========================================
     function App() {
       const [activeTab, setActiveTab] = useState('routines');
 
-      // Ejercicios personalizados creados por el usuario desde el móvil
       const [customExercises, setCustomExercises] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEYS.CUSTOM_EXERCISES);
@@ -558,7 +671,6 @@
 
           if (savedV2) {
             const parsed = JSON.parse(savedV2);
-            // Inyectar automáticamente la nueva rutina "Full Body - Protección Articular (Descarga)" sin borrar las rutinas del usuario
             if (!alreadyMigratedV29) {
               const withoutDescarga = parsed.filter(
                 (r) => r.id !== ROUTINE_DESCARGA_ARTICULAR.id
@@ -648,7 +760,6 @@
       const [searchQuery, setSearchQuery] = useState('');
       const [showAddExerciseModal, setShowAddExerciseModal] = useState(false);
 
-      // Modal para crear un ejercicio nuevo desde la propia App
       const [showNewExerciseModal, setShowNewExerciseModal] = useState(false);
       const [customExName, setCustomExName] = useState('');
       const [customExCategory, setCustomExCategory] = useState('Fuerza Inferior');
@@ -667,7 +778,79 @@
       }, []);
 
       // ==========================================
-      // 5. WAKE LOCK (PANTALLA ACTIVA IPHONE)
+      // 6. CÁLCULOS SEMANALES (LUNES A DOMINGO) Y GRÁFICOS 8 SEMANAS
+      // ==========================================
+      const weeklyAnalytics = useMemo(() => {
+        const currentMonday = getMondayOfWeek(new Date());
+        const weeksList = [];
+        const weekMap = new Map();
+
+        // Construir las últimas 8 semanas (de hace 7 semanas hasta la actual)
+        for (let i = 7; i >= 0; i--) {
+          const mon = new Date(currentMonday);
+          mon.setDate(mon.getDate() - i * 7);
+          const key = formatLocalYMD(mon);
+          const entry = {
+            key,
+            monday: mon,
+            shortLabel: formatShortDayMonth(mon),
+            rangeLabel: formatWeekRangeLabel(mon),
+            sessions: 0,
+            volumeKg: 0,
+            durationSeconds: 0,
+            minutes: 0
+          };
+          weeksList.push(entry);
+          weekMap.set(key, entry);
+        }
+
+        const currentWeekKey = formatLocalYMD(currentMonday);
+        let currentWeekSessions = 0;
+        let currentWeekVolume = 0;
+        let currentWeekSeconds = 0;
+
+        history.forEach((session) => {
+          const refDate = session.finishedAt || session.startedAt;
+          if (!refDate) return;
+          const mon = getMondayOfWeek(refDate);
+          if (!mon) return;
+          const key = formatLocalYMD(mon);
+
+          const vol = Number(session.totalVolume) || 0;
+          const secs = Number(session.durationSeconds) || 0;
+
+          if (key === currentWeekKey) {
+            currentWeekSessions += 1;
+            currentWeekVolume += vol;
+            currentWeekSeconds += secs;
+          }
+
+          if (weekMap.has(key)) {
+            const bucket = weekMap.get(key);
+            bucket.sessions += 1;
+            bucket.volumeKg += vol;
+            bucket.durationSeconds += secs;
+          }
+        });
+
+        weeksList.forEach((w) => {
+          w.volumeKg = Math.round(w.volumeKg);
+          w.minutes = Math.round(w.durationSeconds / 60);
+        });
+
+        return {
+          currentWeek: {
+            rangeLabel: formatWeekRangeLabel(currentMonday),
+            sessions: currentWeekSessions,
+            volumeKg: Math.round(currentWeekVolume),
+            minutes: Math.round(currentWeekSeconds / 60)
+          },
+          last8Weeks: weeksList
+        };
+      }, [history]);
+
+      // ==========================================
+      // 7. WAKE LOCK (PANTALLA ACTIVA IPHONE)
       // ==========================================
       const requestWakeLock = useCallback(async (silent = false) => {
         if (!('wakeLock' in navigator)) return;
@@ -716,7 +899,7 @@
       }, [activeWorkout, requestWakeLock]);
 
       // ==========================================
-      // 6. TEMPORIZADOR DE DESCANSO
+      // 8. TEMPORIZADOR DE DESCANSO
       // ==========================================
       const startRestTimer = useCallback((secondsToRun, exerciseName = '') => {
         const secs = Number(secondsToRun);
@@ -784,7 +967,7 @@
       }, [restTimer.isRunning, restTimer.endTime, stopRestTimer, showToast]);
 
       // ==========================================
-      // 7. CUENTA ATRÁS DE EJERCICIO (RODILLO / ESTIRAMIENTOS)
+      // 9. CUENTA ATRÁS DE EJERCICIO (RODILLO / ESTIRAMIENTOS)
       // ==========================================
       const startExerciseCountdown = (exerciseIndex, setIndex) => {
         startAudioKeepAlive();
@@ -973,7 +1156,7 @@
       }, [activeWorkout]);
 
       // ==========================================
-      // 8. HISTÓRICO EN VIVO POR SERIE
+      // 10. HISTÓRICO EN VIVO POR SERIE
       // ==========================================
       const getPreviousSessionSet = useCallback((exerciseId, setIndex) => {
         for (let i = 0; i < history.length; i++) {
@@ -993,7 +1176,7 @@
       }, [history]);
 
       // ==========================================
-      // 9. CREAR EJERCICIO PROPIO Y EDITOR DE RUTINAS
+      // 11. CREAR EJERCICIO PROPIO Y EDITOR DE RUTINAS
       // ==========================================
       const handleCreateCustomExercise = () => {
         if (!customExName.trim()) {
@@ -1012,7 +1195,6 @@
 
         setCustomExercises((prev) => [newEx, ...prev]);
 
-        // Si el usuario estaba creando/editando una rutina, lo seleccionamos automáticamente
         if (isCreatingRoutine) {
           setRoutineConfigs((prev) => [
             ...prev,
@@ -1206,7 +1388,7 @@
           );
           return [...DEFAULT_ROUTINES, ...customOnly];
         });
-        showToast('✅ Las 4 rutinas base (incluida Descarga Articular) están listas');
+        showToast('✅ Las 4 rutinas base están listas');
       };
 
       const handleDeleteHistorySession = (sessionId) => {
@@ -1217,7 +1399,7 @@
       };
 
       // ==========================================
-      // 10. FLUJO DE ENTRENAMIENTO EN VIVO
+      // 12. FLUJO DE ENTRENAMIENTO EN VIVO (SOLO CUENTA LO MARCADO CON ✓)
       // ==========================================
       const startRoutine = (routine) => {
         startAudioKeepAlive();
@@ -1563,66 +1745,80 @@
         showToast('Ejercicio añadido');
       };
 
+      // Volumen en vivo: suma EXCLUSIVAMENTE las series marcadas con ✓
       const liveWorkoutStats = useMemo(() => {
-        if (!activeWorkout) return { totalVolume: 0, completedVolume: 0, totalSets: 0, completedSets: 0 };
-        let totalVolume = 0;
+        if (!activeWorkout) return { completedVolume: 0, totalSets: 0, completedSets: 0 };
         let completedVolume = 0;
         let totalSets = 0;
         let completedSets = 0;
 
         activeWorkout.exercises.forEach((ex) => {
           ex.sets.forEach((s) => {
-            const w = ex.isTimed ? 0 : parseFloat(s.weight) || 0;
-            const r = parseFloat(s.reps) || 0;
-            const setVol = w * r;
             totalSets += 1;
-            totalVolume += setVol;
             if (s.completed) {
+              const w = ex.isTimed ? 0 : parseFloat(s.weight) || 0;
+              const r = parseFloat(s.reps) || 0;
               completedSets += 1;
-              completedVolume += setVol;
+              completedVolume += w * r;
             }
           });
         });
 
         return {
-          totalVolume: Math.round(totalVolume * 10) / 10,
           completedVolume: Math.round(completedVolume * 10) / 10,
           totalSets,
           completedSets
         };
       }, [activeWorkout]);
 
+      // Al finalizar: guarda SOLO las series con tick verde (✓) y descarta ejercicios sin ninguna serie hecha
       const finishWorkout = () => {
         if (!activeWorkout) return;
 
         let finalVolume = 0;
         let totalSetsCount = 0;
+        let skippedExercisesCount = 0;
+
+        const cleanedExercises = [];
+        activeWorkout.exercises.forEach((ex) => {
+          const completedSetsOnly = ex.sets
+            .filter((s) => Boolean(s.completed))
+            .map((s) => {
+              const w = ex.isTimed ? 0 : parseFloat(s.weight) || 0;
+              const r = parseFloat(s.reps) || 0;
+              totalSetsCount += 1;
+              finalVolume += w * r;
+              return {
+                pairNum: s.pairNum,
+                side: s.side || null,
+                weight: w,
+                reps: r,
+                completed: true
+              };
+            });
+
+          if (completedSetsOnly.length > 0) {
+            cleanedExercises.push({
+              exerciseId: ex.exerciseId,
+              isTimed: Boolean(ex.isTimed),
+              isUnilateral: Boolean(ex.isUnilateral),
+              note: ex.note || '',
+              sets: completedSetsOnly
+            });
+          } else {
+            skippedExercisesCount += 1;
+          }
+        });
+
+        if (cleanedExercises.length === 0) {
+          alert(
+            'No has marcado ninguna serie con el tick verde (✓).\n\nMarca al menos una serie realizada antes de finalizar, o pulsa "Descartar Entrenamiento" abajo.'
+          );
+          return;
+        }
 
         const startMs = new Date(activeWorkout.startedAt).getTime();
         const totalDurationSecs = Math.max(1, Math.floor((Date.now() - startMs) / 1000));
-
-        const cleanedExercises = activeWorkout.exercises.map((ex) => {
-          const validSets = ex.sets.map((s) => {
-            const w = ex.isTimed ? 0 : parseFloat(s.weight) || 0;
-            const r = parseFloat(s.reps) || 0;
-            totalSetsCount += 1;
-            finalVolume += w * r;
-            return {
-              pairNum: s.pairNum,
-              side: s.side || null,
-              weight: w,
-              reps: r,
-              completed: true
-            };
-          });
-          return {
-            exerciseId: ex.exerciseId,
-            isTimed: Boolean(ex.isTimed),
-            isUnilateral: Boolean(ex.isUnilateral),
-            note: ex.note || '',
-            sets: validSets
-          };
-        });
 
         const completedSession = {
           id: activeWorkout.id,
@@ -1633,6 +1829,7 @@
           durationSeconds: totalDurationSecs,
           totalVolume: Math.round(finalVolume * 10) / 10,
           totalSets: totalSetsCount,
+          skippedExercisesCount,
           exercises: cleanedExercises
         };
 
@@ -1662,13 +1859,13 @@
       };
 
       // ==========================================
-      // 11. EXPORTAR / IMPORTAR BACKUP JSON
+      // 13. EXPORTAR / IMPORTAR BACKUP JSON
       // ==========================================
       const handleExportData = () => {
         const totalHistoricalVolume = history.reduce((acc, s) => acc + (Number(s.totalVolume) || 0), 0);
         const backupPayload = {
           app: 'PulseLift PWA',
-          version: '2.9.0',
+          version: '3.0.0',
           exportedAt: new Date().toISOString(),
           metrics: {
             totalSessions: history.length,
@@ -1760,16 +1957,6 @@
         });
       }, [allExercises, categoryFilter, searchQuery]);
 
-      const globalMetrics = useMemo(() => {
-        const totalVol = history.reduce((sum, item) => sum + (Number(item.totalVolume) || 0), 0);
-        const totalSecs = history.reduce((sum, item) => sum + (Number(item.durationSeconds) || 0), 0);
-        return {
-          sessions: history.length,
-          volume: Math.round(totalVol),
-          totalMinutes: Math.round(totalSecs / 60)
-        };
-      }, [history]);
-
       const restProgressPercent = restTimer.totalSeconds > 0
         ? Math.min(100, Math.max(0, (restTimer.remainingSeconds / restTimer.totalSeconds) * 100))
         : 0;
@@ -1798,7 +1985,7 @@
                   PulseLift
                 </h1>
                 <span className="text-[9px] font-black bg-lime-400/20 text-lime-400 border border-lime-400/40 px-1 py-0.5 rounded shrink-0">
-                  v2.9
+                  v3.0
                 </span>
               </div>
             </div>
@@ -1831,32 +2018,45 @@
 
           {/* CONTENIDO PRINCIPAL */}
           <main className="flex-1 px-3 pt-3 pb-6">
-            {/* VISTA 1: MIS RUTINAS */}
+            {/* VISTA 1: MIS RUTINAS + VOLUMEN SEMANAL (LUN-DOM) */}
             {activeTab === 'routines' && !isCreatingRoutine && (
               <div className="space-y-4">
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-center">
-                    <p className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Sesiones</p>
-                    <p className="text-lg font-black text-white mt-0.5">{globalMetrics.sessions}</p>
+                <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-2.5 space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-300">
+                      📅 Semana actual (Lun – Dom)
+                    </span>
+                    <span className="text-[10px] font-semibold text-zinc-500">
+                      {weeklyAnalytics.currentWeek.rangeLabel}
+                    </span>
                   </div>
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-center">
-                    <p className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Volumen</p>
-                    <p className="text-lg font-black text-lime-400 mt-0.5">
-                      {globalMetrics.volume} <span className="text-[10px] font-normal text-zinc-400">kg</span>
-                    </p>
-                  </div>
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-2.5 text-center">
-                    <p className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Tiempo</p>
-                    <p className="text-lg font-black text-sky-400 mt-0.5">
-                      {globalMetrics.totalMinutes} <span className="text-[10px] font-normal text-zinc-400">m</span>
-                    </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-2 text-center">
+                      <p className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Sesiones</p>
+                      <p className="text-lg font-black text-white mt-0.5">
+                        {weeklyAnalytics.currentWeek.sessions}
+                      </p>
+                    </div>
+                    <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-2 text-center">
+                      <p className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Vol. Kilos</p>
+                      <p className="text-lg font-black text-lime-400 mt-0.5">
+                        {formatCompactKg(weeklyAnalytics.currentWeek.volumeKg)}{' '}
+                        <span className="text-[10px] font-normal text-zinc-400">kg</span>
+                      </p>
+                    </div>
+                    <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-2 text-center">
+                      <p className="text-[9px] uppercase tracking-wider text-zinc-400 font-semibold">Vol. Tiempo</p>
+                      <p className="text-lg font-black text-orange-400 mt-0.5">
+                        {formatWeeklyMinutes(weeklyAnalytics.currentWeek.minutes)}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h2 className="text-base font-bold text-white">Mis Rutinas</h2>
-                    <p className="text-[11px] text-zinc-400 truncate">Incluye Descarga Articular y Notas 📌</p>
+                    <p className="text-[11px] text-zinc-400 truncate">Solo se guardan series marcadas con ✓</p>
                   </div>
                   <button
                     onClick={() => openCreateRoutine(null)}
@@ -2289,7 +2489,7 @@
                             </h2>
                           </div>
                           <p className="text-[10px] text-zinc-400">
-                            Inicio: {formatTimeOnly(activeWorkout.startedAt)} • Música/Podcast activo
+                            Inicio: {formatTimeOnly(activeWorkout.startedAt)} • Solo se guarda lo marcado ✓
                           </p>
                         </div>
 
@@ -2313,16 +2513,16 @@
 
                         <div className="flex flex-col items-center justify-center border-x border-zinc-800">
                           <span className="text-[9px] uppercase text-zinc-400 font-bold leading-none">
-                            Volumen
+                            Vol. Hecho
                           </span>
                           <span className="text-xs font-black text-lime-400 mt-0.5">
-                            {liveWorkoutStats.totalVolume} kg
+                            {liveWorkoutStats.completedVolume} kg
                           </span>
                         </div>
 
                         <div className="flex flex-col items-center justify-center">
                           <span className="text-[9px] uppercase text-zinc-400 font-bold leading-none">
-                            Series
+                            Series ✓
                           </span>
                           <span className="text-xs font-black text-sky-400 mt-0.5">
                             {liveWorkoutStats.completedSets}/{liveWorkoutStats.totalSets}
@@ -2342,25 +2542,34 @@
                         const currentExRest = exerciseItem.restSeconds;
                         const isNotLast = exIndex < activeWorkout.exercises.length - 1;
 
+                        // Solo suma lo que está marcado con ✓ en este ejercicio
                         const exerciseVolume = exerciseItem.sets.reduce((acc, s) => {
+                          if (!s.completed) return acc;
                           const w = isTimed ? 0 : parseFloat(s.weight) || 0;
                           const r = parseFloat(s.reps) || 0;
                           return acc + w * r;
                         }, 0);
 
-                        const totalTimedSeconds = isTimed
-                          ? exerciseItem.sets.reduce((acc, s) => acc + (parseInt(s.reps, 10) || 0), 0)
+                        const completedTimedSeconds = isTimed
+                          ? exerciseItem.sets.reduce(
+                              (acc, s) => acc + (s.completed ? parseInt(s.reps, 10) || 0 : 0),
+                              0
+                            )
                           : 0;
+
+                        const completedExSets = exerciseItem.sets.filter((s) => s.completed).length;
 
                         return (
                           <div
                             key={`${exerciseItem.exerciseId}_${exIndex}`}
-                            className={`rounded-2xl p-3 space-y-2.5 shadow-md border ${
-                              isSuperset || prevWasSuperset
+                            className={`rounded-2xl p-3 space-y-2.5 shadow-md border transition ${
+                              completedExSets === 0
+                                ? 'bg-zinc-900/75 border-zinc-800/80'
+                                : isSuperset || prevWasSuperset
                                 ? 'bg-zinc-900 border-sky-500/80'
                                 : isTimed
                                 ? 'bg-zinc-900 border-orange-500/40'
-                                : 'bg-zinc-900 border-zinc-800'
+                                : 'bg-zinc-900 border-zinc-700'
                             }`}
                           >
                             <div className="space-y-1.5">
@@ -2368,12 +2577,21 @@
                                 <h3 className="font-bold text-sm text-sky-400 leading-snug min-w-0 flex-1">
                                   {exIndex + 1}. {exInfo.name}
                                 </h3>
-                                <span className="text-[11px] font-bold bg-zinc-800 text-zinc-200 px-2 py-0.5 rounded-md shrink-0">
-                                  {isTimed ? `⏳ ${totalTimedSeconds}s` : `${Math.round(exerciseVolume * 10) / 10} kg`}
+                                <span
+                                  className={`text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
+                                    completedExSets > 0
+                                      ? 'bg-lime-400/15 text-lime-300 border border-lime-400/30'
+                                      : 'bg-zinc-800 text-zinc-500'
+                                  }`}
+                                >
+                                  {completedExSets === 0
+                                    ? 'Sin hacer'
+                                    : isTimed
+                                    ? `⏳ ${completedTimedSeconds}s ✓`
+                                    : `${Math.round(exerciseVolume * 10) / 10} kg ✓`}
                                 </span>
                               </div>
 
-                              {/* CAJA DE NOTA 📌 SIEMPRE VISIBLE Y EDITABLE DURANTE EL ENTRENO */}
                               <div className="flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1">
                                 <span className="text-xs shrink-0">📌</span>
                                 <input
@@ -2677,7 +2895,7 @@
                         onClick={finishWorkout}
                         className="w-full py-3.5 rounded-xl bg-lime-400 text-zinc-950 font-black text-sm shadow-lg"
                       >
-                        🛑 Finalizar y Guardar Entrenamiento
+                        🛑 Finalizar y Guardar ({liveWorkoutStats.completedSets} series ✓)
                       </button>
 
                       <button
@@ -2693,99 +2911,130 @@
               </div>
             )}
 
-            {/* VISTA 3: HISTORIAL */}
+            {/* VISTA 3: HISTORIAL + 2 GRÁFICOS DE BARRAS SEMANALES (ÚLTIMAS 8 SEMANAS) */}
             {activeTab === 'history' && (
-              <div className="space-y-3.5">
+              <div className="space-y-4">
                 <div>
-                  <h2 className="text-base font-bold text-white">Historial de Entrenamientos</h2>
+                  <h2 className="text-base font-bold text-white">Evolución e Historial</h2>
                   <p className="text-[11px] text-zinc-400">
-                    Tiempo total para Strava y opción de borrar sesiones
+                    Progreso semanal (Lunes a Domingo — últimas 8 semanas)
                   </p>
                 </div>
 
-                {history.length === 0 ? (
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 text-center">
-                    <p className="text-xs text-zinc-400">No hay entrenamientos en el historial.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {history.map((session) => (
-                      <div
-                        key={session.id}
-                        className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-2.5">
-                          <div className="min-w-0">
-                            <h3 className="font-bold text-sm text-white truncate">{session.routineName}</h3>
-                            <p className="text-[11px] text-zinc-400">{formatDate(session.finishedAt)}</p>
+                {/* GRÁFICO 1: VOLUMEN EN KILOS POR SEMANA */}
+                <WeeklyBarChart
+                  title="🏋️ Volumen Semanal en Kilos"
+                  subtitle="Tonelaje total movido (Lun – Dom)"
+                  data={weeklyAnalytics.last8Weeks}
+                  valueKey="volumeKg"
+                  colorBar="bg-lime-400/55"
+                  colorActiveBar="bg-lime-400 shadow-lg shadow-lime-400/20"
+                  formatValue={formatCompactKg}
+                  unitLabel="kg"
+                />
+
+                {/* GRÁFICO 2: TIEMPO DE ENTRENAMIENTO POR SEMANA */}
+                <WeeklyBarChart
+                  title="⏱️ Tiempo Semanal de Entreno"
+                  subtitle="Minutos acumulados por semana (Lun – Dom)"
+                  data={weeklyAnalytics.last8Weeks}
+                  valueKey="minutes"
+                  colorBar="bg-orange-400/55"
+                  colorActiveBar="bg-orange-400 shadow-lg shadow-orange-400/20"
+                  formatValue={(m) => `${m}m`}
+                  unitLabel=""
+                />
+
+                {/* LISTADO DE SESIONES */}
+                <div className="pt-1 space-y-3">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-400 px-1">
+                    Sesiones Registradas ({history.length})
+                  </h3>
+
+                  {history.length === 0 ? (
+                    <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 text-center">
+                      <p className="text-xs text-zinc-400">No hay entrenamientos en el historial.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {history.map((session) => (
+                        <div
+                          key={session.id}
+                          className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-2.5">
+                            <div className="min-w-0">
+                              <h3 className="font-bold text-sm text-white truncate">{session.routineName}</h3>
+                              <p className="text-[11px] text-zinc-400">{formatDate(session.finishedAt)}</p>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteHistorySession(session.id)}
+                              className="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 font-bold text-[11px] shrink-0"
+                            >
+                              🗑️ Borrar
+                            </button>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteHistorySession(session.id)}
-                            className="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 font-bold text-[11px] shrink-0"
-                          >
-                            🗑️ Borrar
-                          </button>
-                        </div>
+                          <div className="grid grid-cols-3 gap-1.5 bg-zinc-950 border border-zinc-800 rounded-xl p-2 text-center">
+                            <div>
+                              <p className="text-[9px] uppercase font-bold text-orange-400">Tiempo Strava</p>
+                              <p className="text-xs font-black text-white mt-0.5">
+                                {formatStravaTime(session.durationSeconds || 0)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[9px] uppercase font-bold text-zinc-400">Volumen</p>
+                              <p className="text-xs font-black text-lime-400 mt-0.5">
+                                {session.totalVolume} kg
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[9px] uppercase font-bold text-zinc-400">Horario</p>
+                              <p className="text-[10px] font-bold text-sky-400 mt-0.5">
+                                {formatTimeOnly(session.startedAt)}-{formatTimeOnly(session.finishedAt)}
+                              </p>
+                            </div>
+                          </div>
 
-                        <div className="grid grid-cols-3 gap-1.5 bg-zinc-950 border border-zinc-800 rounded-xl p-2 text-center">
-                          <div>
-                            <p className="text-[9px] uppercase font-bold text-orange-400">Tiempo Strava</p>
-                            <p className="text-xs font-black text-white mt-0.5">
-                              {formatStravaTime(session.durationSeconds || 0)}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[9px] uppercase font-bold text-zinc-400">Volumen</p>
-                            <p className="text-xs font-black text-lime-400 mt-0.5">
-                              {session.totalVolume} kg
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[9px] uppercase font-bold text-zinc-400">Horario</p>
-                            <p className="text-[10px] font-bold text-sky-400 mt-0.5">
-                              {formatTimeOnly(session.startedAt)}-{formatTimeOnly(session.finishedAt)}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          {session.exercises?.map((exItem, idx) => {
-                            const exData = getExerciseById(exItem.exerciseId);
-                            const isTimed = exItem.isTimed !== undefined ? exItem.isTimed : exData.isTimed;
-                            return (
-                              <div key={idx} className="text-[11px] space-y-0.5">
-                                <p className="font-bold text-zinc-200 truncate">{exData.name}</p>
-                                {exItem.note && (
-                                  <p className="text-[10px] text-amber-300/80">📌 {exItem.note}</p>
-                                )}
-                                <div className="flex flex-wrap gap-1">
-                                  {exItem.sets?.map((s, sIdx) => {
-                                    const label = s.side
-                                      ? `${s.pairNum || Math.floor(sIdx / 2) + 1}${s.side}`
-                                      : `S${sIdx + 1}`;
-                                    return (
-                                      <span
-                                        key={sIdx}
-                                        className="bg-zinc-950 border border-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded"
-                                      >
-                                        {label}:{' '}
-                                        <strong className="text-zinc-200">
-                                          {isTimed ? `⏳${s.reps}s` : `${s.weight}kg×${s.reps}`}
-                                        </strong>
-                                      </span>
-                                    );
-                                  })}
+                          <div className="space-y-1.5">
+                            {session.exercises?.map((exItem, idx) => {
+                              const exData = getExerciseById(exItem.exerciseId);
+                              const isTimed = exItem.isTimed !== undefined ? exItem.isTimed : exData.isTimed;
+                              return (
+                                <div key={idx} className="text-[11px] space-y-0.5">
+                                  <p className="font-bold text-zinc-200 truncate">{exData.name}</p>
+                                  {exItem.note && (
+                                    <p className="text-[10px] text-amber-300/80">📌 {exItem.note}</p>
+                                  )}
+                                  <div className="flex flex-wrap gap-1">
+                                    {exItem.sets?.map((s, sIdx) => {
+                                      const label = s.side
+                                        ? `${s.pairNum || Math.floor(sIdx / 2) + 1}${s.side}`
+                                        : `S${sIdx + 1}`;
+                                      return (
+                                        <span
+                                          key={sIdx}
+                                          className="bg-zinc-950 border border-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded"
+                                        >
+                                          {label}:{' '}
+                                          <strong className="text-zinc-200">
+                                            {isTimed ? `⏳${s.reps}s` : `${s.weight}kg×${s.reps}`}
+                                          </strong>
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
                                 </div>
-                              </div>
-                            );
-                          })}
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -2795,7 +3044,7 @@
                 <div>
                   <h2 className="text-base font-bold text-white">Ajustes y Respaldo</h2>
                   <p className="text-[11px] text-zinc-400">
-                    Versión 2.9 — Rutina Descarga Articular + Creador de Ejercicios
+                    Versión 3.0 — Gráficos Semanales + Registro Estricto con ✓
                   </p>
                 </div>
 
@@ -2816,7 +3065,7 @@
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
                   <h3 className="font-bold text-xs text-white">📋 Cargar las 4 Rutinas Oficiales</h3>
                   <p className="text-[11px] text-zinc-400">
-                    Incluye la nueva rutina "Full Body - Protección Articular (Descarga)" junto a las otras 3 rutinas base:
+                    Restaura las 4 rutinas base (sin borrar las personalizadas que hayas creado tú):
                   </p>
                   <button
                     type="button"
@@ -2864,7 +3113,7 @@
                     onClick={forceAppReload}
                     className="w-full py-2.5 rounded-xl bg-zinc-800 text-zinc-200 font-bold text-xs"
                   >
-                    🔄 Forzar recarga de última versión (v2.9)
+                    🔄 Forzar recarga de última versión (v3.0)
                   </button>
                 </div>
               </div>
@@ -3135,18 +3384,24 @@
 
                     <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 grid grid-cols-2 gap-2 text-center">
                       <div>
-                        <p className="text-[10px] text-zinc-400">Volumen Total</p>
+                        <p className="text-[10px] text-zinc-400">Volumen Hecho</p>
                         <p className="text-sm font-black text-lime-400">
                           {watchModal.summary.totalVolume} kg
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-zinc-400">Series Totales</p>
+                        <p className="text-[10px] text-zinc-400">Series ✓</p>
                         <p className="text-sm font-black text-sky-400">
                           {watchModal.summary.totalSets}
                         </p>
                       </div>
                     </div>
+
+                    {watchModal.summary.skippedExercisesCount > 0 && (
+                      <p className="text-[11px] text-zinc-400">
+                        Se omitieron {watchModal.summary.skippedExercisesCount} ejercicio(s) sin series marcadas con ✓.
+                      </p>
+                    )}
                   </div>
                 )}
 
