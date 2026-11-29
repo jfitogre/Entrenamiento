@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v3.0 — Fuerza & Recuperación</title>
+  <title>PulseLift v3.1 — Fuerza & Recuperación</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -186,7 +186,7 @@
     };
 
     // ==========================================
-    // 2. BASE DE DATOS DE EJERCICIOS (+ PRESS MILITAR CON MANCUERNAS)
+    // 2. BASE DE DATOS DE EJERCICIOS (+ WALL SIT Y PLANCHA COPENHAGEN)
     // ==========================================
     const BASE_EXERCISE_DATABASE = [
       // Pliometría y Carrera
@@ -205,28 +205,30 @@
       { id: 'low_1', name: 'Sentadilla con Peso Corporal (Controlada)', category: 'Fuerza Inferior', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
       { id: 'low_2', name: 'Elevación Lateral de Pierna Tumbado', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Banda', isTimed: false, isUnilateral: true },
       { id: 'low_3', name: 'Sentadilla Búlgara / Split Squat', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
-      { id: 'low_4', name: 'Peso Muerto Rumano a 1 Pierna (SL RDL)', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
+      { id: 'low_4', name: 'Peso Muerto Rumano a una pierna', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: true },
       { id: 'low_5', name: 'Elevación de Gemelos (2 Piernas)', category: 'Fuerza Inferior', equipment: 'Mancuernas / Peso Corporal', isTimed: false, isUnilateral: false },
-      { id: 'low_6', name: 'Marcha de Flexor de Cadera con Banda', category: 'Fuerza Inferior', equipment: 'Bandas / Polea Baja', isTimed: false, isUnilateral: true },
-      { id: 'low_7', name: 'Puente de Glúteos (1s pausa arriba)', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Esterilla', isTimed: false, isUnilateral: false },
+      { id: 'low_6', name: 'Marcha de Psoas de pie (Miniband)', category: 'Fuerza Inferior', equipment: 'Miniband en los pies', isTimed: false, isUnilateral: true },
+      { id: 'low_7', name: 'Puente de Glúteo en suelo', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Esterilla', isTimed: false, isUnilateral: false },
       { id: 'low_8', name: 'Peso Muerto Rumano con Mancuernas (Bilateral)', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
       { id: 'low_9', name: 'Puente de Glúteo con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband / Esterilla', isTimed: false, isUnilateral: false },
-      { id: 'low_10', name: 'Pasos Laterales (Monster Walks) con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: false },
-      { id: 'low_11', name: 'Elevación de Gemelos a 1 Pierna', category: 'Fuerza Inferior', equipment: 'Banco / Escalón / Mancuerna', isTimed: false, isUnilateral: true },
+      { id: 'low_10', name: 'Monster Walks (Miniband en tobillos)', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: false },
+      { id: 'low_11', name: 'Elevación de Gemelos a una pierna', category: 'Fuerza Inferior', equipment: 'Escalón / Banco', isTimed: false, isUnilateral: true },
+      { id: 'low_12', name: 'Sentadilla Isométrica en Pared (Wall Sit)', category: 'Fuerza Inferior', equipment: 'Pared / Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
+      { id: 'low_13', name: 'Plancha Copenhagen (Rodilla en banco)', category: 'Fuerza Inferior', equipment: 'Banco', isTimed: true, defaultDuration: 25, isUnilateral: true },
 
       // Fuerza Superior
-      { id: 'upp_1', name: 'Dominadas (Agarre Prono)', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
-      { id: 'upp_2', name: 'Dominadas Supinas (Bíceps)', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
+      { id: 'upp_1', name: 'Dominadas Pronas', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
+      { id: 'upp_2', name: 'Dominadas Supinas', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
       { id: 'upp_3', name: 'Flexiones de Pecho', category: 'Fuerza Superior', equipment: 'Peso Corporal / Lastre', isTimed: false, isUnilateral: false },
       { id: 'upp_4', name: 'Press de Banca con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas / Banco', isTimed: false, isUnilateral: false },
       { id: 'upp_9', name: 'Press Militar con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
       { id: 'upp_5', name: 'Remo Sentado en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
-      { id: 'upp_6', name: 'Elevación Lateral de Hombro en Polea', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
+      { id: 'upp_6', name: 'Elevaciones Laterales en Polea Baja (1 mano)', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
       { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
-      { id: 'upp_8', name: 'Jalón de Tríceps con Cuerda en Polea Alta', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
+      { id: 'upp_8', name: 'Jalón de Tríceps con cuerda (Polea Alta)', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
 
       // Core y Estabilidad
-      { id: 'core_1', name: 'Dead Bugs (Core Estabilidad)', category: 'Core y Estabilidad', equipment: 'Esterilla / Peso Corporal', isTimed: false, isUnilateral: false },
+      { id: 'core_1', name: 'Core — Dead Bugs', category: 'Core y Estabilidad', equipment: 'Esterilla / Peso Corporal', isTimed: false, isUnilateral: false },
       { id: 'core_2', name: 'Plancha Abdominal en Banco / Suelo', category: 'Core y Estabilidad', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 40, isUnilateral: false },
 
       // Movilidad y Recuperación (Rodillo/Estiramientos)
@@ -250,7 +252,20 @@
       'Movilidad y Recuperación (Rodillo/Estiramientos)'
     ];
 
-    const TIME_PRESETS = [30, 45, 60, 90];
+    const TIME_PRESETS = [20, 25, 30, 45, 60];
+
+    const REST_OPTIONS = [
+      { value: 15, label: '15"' },
+      { value: 20, label: '20"' },
+      { value: 30, label: '30"' },
+      { value: 45, label: '45"' },
+      { value: 60, label: "1'" },
+      { value: 75, label: '1\'15"' },
+      { value: 90, label: '1\'30"' },
+      { value: 120, label: "2'" },
+      { value: 150, label: '2\'30"' },
+      { value: 180, label: "3'" }
+    ];
 
     const STORAGE_KEYS = {
       ROUTINES: 'pulselift_routines_v2',
@@ -258,127 +273,211 @@
       ACTIVE_WORKOUT: 'pulselift_active_workout_v2',
       DEFAULT_REST: 'pulselift_default_rest_v2',
       CUSTOM_EXERCISES: 'pulselift_custom_exercises_v1',
-      MIGRATED_V29: 'pulselift_migrated_v29'
+      MIGRATED_V31: 'pulselift_migrated_v31'
     };
 
-    const ROUTINE_DESCARGA_ARTICULAR = {
-      id: 'rutina_4_descarga_articular',
-      name: 'Full Body - Protección Articular (Descarga)',
-      subtitle: 'Semanas de descarga • Cero impacto articular en rodilla',
-      exerciseConfigs: [
-        {
-          exerciseId: 'upp_1',
-          targetSets: 3,
-          defaultReps: 10,
-          isUnilateral: false,
-          isSupersetWithNext: true,
-          isTimed: false,
-          targetSeconds: 30,
-          note: 'Bloque 1 (Superserie): 3 x Máx reps (sin lastre, pasando directo a flexiones)'
-        },
-        {
-          exerciseId: 'upp_3',
-          targetSets: 3,
-          defaultReps: 15,
-          isUnilateral: false,
-          isSupersetWithNext: false,
-          isTimed: false,
-          targetSeconds: 30,
-          note: 'Bloque 1 (Fin Superserie): 3 x Máx reps. Estímulo de torso sin estrés residual'
-        },
-        {
-          exerciseId: 'low_8',
-          targetSets: 3,
-          defaultReps: 12,
-          isUnilateral: false,
-          isSupersetWithNext: false,
-          isTimed: false,
-          targetSeconds: 30,
-          note: 'Bloque 2: 3 x 10-12 reps. Rodilla en ligera flexión estática, bisagra pura de cadera (isquios/glúteo)'
-        },
-        {
-          exerciseId: 'low_9',
-          targetSets: 3,
-          defaultReps: 18,
-          isUnilateral: false,
-          isSupersetWithNext: false,
-          isTimed: false,
-          targetSeconds: 30,
-          note: 'Bloque 2: 3 x 15-20 reps. Miniband sobre rodillas, empuja rodillas hacia fuera al subir apretando glúteo'
-        },
-        {
-          exerciseId: 'low_10',
-          targetSets: 3,
-          defaultReps: 15,
-          isUnilateral: false,
-          isSupersetWithNext: false,
-          isTimed: false,
-          targetSeconds: 30,
-          note: 'Bloque 3: 3 x 15 pasos por lado (Ida y vuelta). Banda en tobillos o rodillas manteniendo tensión constante'
-        },
-        {
-          exerciseId: 'low_11',
-          targetSets: 3,
-          defaultReps: 18,
-          isUnilateral: true,
-          isSupersetWithNext: false,
-          isTimed: false,
-          targetSeconds: 30,
-          note: 'Bloque 4: 3 x 15-20 reps por pierna en escalón/banco. Pierna extendida para no cargar el tendón'
-        },
-        {
-          exerciseId: 'core_1',
-          targetSets: 3,
-          defaultReps: 10,
-          isUnilateral: false,
-          isSupersetWithNext: false,
-          isTimed: false,
-          targetSeconds: 30,
-          note: 'Bloque 4: 3 x 10 reps por lado (20 alternas controladas). Zona lumbar pegada al suelo'
-        }
-      ],
-      createdAt: new Date().toISOString()
-    };
-
+    // NUEVAS RUTINAS FULL BODY A Y B (LIMPIAS, CON DESCANSOS EXACTOS)
     const DEFAULT_ROUTINES = [
-      ROUTINE_DESCARGA_ARTICULAR,
       {
-        id: 'rutina_1_post_plio',
-        name: 'RUTINA 1: Fuerza Post-Pliometría (~10m)',
-        subtitle: 'Hacer tras pliometría y torso / Peso corporal',
+        id: 'rutina_full_body_a',
+        name: 'Rutina Full Body A',
+        subtitle: '',
         exerciseConfigs: [
-          { exerciseId: 'low_3', targetSets: 2, defaultReps: 8, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 8 reps por pierna (4 series totales Izq/Der)' },
-          { exerciseId: 'low_4', targetSets: 2, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 8-10 reps por pierna (4 series totales Izq/Der)' },
-          { exerciseId: 'low_6', targetSets: 3, defaultReps: 6, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 5-6 reps lentas por pierna (6 totales Izq/Der)' },
-          { exerciseId: 'low_2', targetSets: 2, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10 reps por pierna (4 series totales Izq/Der)' }
+          {
+            exerciseId: 'upp_1',
+            targetSets: 2,
+            defaultReps: 10,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 120,
+            note: '2 x Max'
+          },
+          {
+            exerciseId: 'upp_2',
+            targetSets: 2,
+            defaultReps: 10,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 120,
+            note: '2 x Max'
+          },
+          {
+            exerciseId: 'upp_4',
+            targetSets: 3,
+            defaultReps: 10,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 120,
+            note: '3 x 8-10'
+          },
+          {
+            exerciseId: 'upp_6',
+            targetSets: 3,
+            defaultReps: 12,
+            isUnilateral: true,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 75,
+            note: '3 x 12-15 por lado'
+          },
+          {
+            exerciseId: 'low_12',
+            targetSets: 3,
+            defaultReps: 30,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: true,
+            targetSeconds: 30,
+            restSeconds: 60,
+            note: '3 x 30-45" (Con alta del fisio)'
+          },
+          {
+            exerciseId: 'low_8',
+            targetSets: 3,
+            defaultReps: 10,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 90,
+            note: '3 x 10'
+          },
+          {
+            exerciseId: 'low_13',
+            targetSets: 3,
+            defaultReps: 25,
+            isUnilateral: true,
+            isSupersetWithNext: false,
+            isTimed: true,
+            targetSeconds: 25,
+            restSeconds: 60,
+            note: '3 x 20-30" por lado (Rodilla en banco)'
+          },
+          {
+            exerciseId: 'low_6',
+            targetSets: 3,
+            defaultReps: 12,
+            isUnilateral: true,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 60,
+            note: '3 x 12 por pierna'
+          },
+          {
+            exerciseId: 'low_11',
+            targetSets: 3,
+            defaultReps: 15,
+            isUnilateral: true,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 45,
+            note: '3 x 15 por pierna'
+          }
         ],
         createdAt: new Date().toISOString()
       },
       {
-        id: 'rutina_2_prevencion_finde',
-        name: 'RUTINA 2: Prevención Fin de Semana (~18-20m)',
-        subtitle: 'Tarde de rodaje corto: sábado o domingo',
+        id: 'rutina_full_body_b',
+        name: 'Rutina Full Body B',
+        subtitle: '',
         exerciseConfigs: [
-          { exerciseId: 'low_7', targetSets: 2, defaultReps: 12, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10-12 reps (1s pausa arriba - Bilateral)' },
-          { exerciseId: 'low_1', targetSets: 2, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10 reps controladas (Bilateral)' },
-          { exerciseId: 'low_3', targetSets: 3, defaultReps: 8, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 8 reps por pierna (pie trasero elevado - 6 totales)' },
-          { exerciseId: 'low_4', targetSets: 2, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '2 x 10 reps por pierna (4 totales Izq/Der)' },
-          { exerciseId: 'low_6', targetSets: 3, defaultReps: 5, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 5 reps por pierna (6 totales Izq/Der)' },
-          { exerciseId: 'low_2', targetSets: 3, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, note: '3 x 10 reps por pierna (6 totales Izq/Der)' }
-        ],
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'rutina_3_descarga_nocturna',
-        name: 'RUTINA 3: Descarga Nocturna (~10-12m)',
-        subtitle: 'Noches antes de dormir / 1º Rodillo, 2º Estirar',
-        exerciseConfigs: [
-          { exerciseId: 'mob_2', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Rodillo: 2 x 30s por pierna (4 cuentas atrás: Izq/Der)' },
-          { exerciseId: 'mob_9', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Rodillo: 2 x 30s por pierna (4 cuentas atrás: Izq/Der)' },
-          { exerciseId: 'mob_4', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Rodillo: 2 x 30s por lado (4 cuentas atrás: Izq/Der)' },
-          { exerciseId: 'mob_1', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Estiramiento suave: 2 x 30s por pierna (4 totales Izq/Der)' },
-          { exerciseId: 'mob_5', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Estiramiento suave: 2 x 30s por pierna (4 totales Izq/Der)' },
-          { exerciseId: 'mob_3', targetSets: 2, defaultReps: 30, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, note: 'Estiramiento suave: 2 x 30s por pierna (4 totales Izq/Der)' }
+          {
+            exerciseId: 'upp_9',
+            targetSets: 3,
+            defaultReps: 10,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 120,
+            note: '3 x 8-10'
+          },
+          {
+            exerciseId: 'upp_5',
+            targetSets: 3,
+            defaultReps: 10,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 120,
+            note: '3 x 10-12'
+          },
+          {
+            exerciseId: 'upp_7',
+            targetSets: 3,
+            defaultReps: 12,
+            isUnilateral: false,
+            isSupersetWithNext: true,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 0,
+            note: '3 x 12'
+          },
+          {
+            exerciseId: 'upp_8',
+            targetSets: 3,
+            defaultReps: 12,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 90,
+            note: '3 x 12'
+          },
+          {
+            exerciseId: 'low_4',
+            targetSets: 3,
+            defaultReps: 10,
+            isUnilateral: true,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 90,
+            note: '3 x 10 por pierna'
+          },
+          {
+            exerciseId: 'low_7',
+            targetSets: 3,
+            defaultReps: 15,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 60,
+            note: '3 x 15-20 (Sin miniband)'
+          },
+          {
+            exerciseId: 'low_10',
+            targetSets: 3,
+            defaultReps: 15,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 60,
+            note: '3 x 15 pasos por lado'
+          },
+          {
+            exerciseId: 'core_1',
+            targetSets: 3,
+            defaultReps: 12,
+            isUnilateral: false,
+            isSupersetWithNext: false,
+            isTimed: false,
+            targetSeconds: 30,
+            restSeconds: 60,
+            note: '3 x 12 por lado'
+          }
         ],
         createdAt: new Date().toISOString()
       }
@@ -387,11 +486,21 @@
     // ==========================================
     // 3. UTILIDADES DE FORMATO Y SEMANAS (LUNES A DOMINGO)
     // ==========================================
+    const formatRestShort = (seconds) => {
+      const s = Number(seconds) || 0;
+      if (s <= 0) return '0"';
+      const mins = Math.floor(s / 60);
+      const rem = s % 60;
+      if (mins === 0) return `${rem}"`;
+      if (rem === 0) return `${mins}'`;
+      return `${mins}'${String(rem).padStart(2, '0')}"`;
+    };
+
     const getMondayOfWeek = (dateInput) => {
       const d = new Date(dateInput);
       if (isNaN(d.getTime())) return null;
       d.setHours(0, 0, 0, 0);
-      const day = d.getDay(); // 0=Dom, 1=Lun ... 6=Sáb
+      const day = d.getDay();
       const diff = day === 0 ? -6 : 1 - day;
       d.setDate(d.getDate() + diff);
       return d;
@@ -653,6 +762,12 @@
                     isTimed:
                       cfg.isTimed !== undefined ? Boolean(cfg.isTimed) : Boolean(exInfo.isTimed),
                     targetSeconds: Number(cfg.targetSeconds) || exInfo.defaultDuration || 30,
+                    restSeconds:
+                      cfg.restSeconds !== undefined
+                        ? Number(cfg.restSeconds)
+                        : cfg.isSupersetWithNext
+                        ? 0
+                        : 60,
                     note: cfg.note || ''
                   };
                 })
@@ -664,27 +779,17 @@
         [customExercises]
       );
 
+      // Migración v3.1: borra todas las rutinas anteriores y deja únicamente Full Body A y Full Body B
       const [routines, setRoutines] = useState(() => {
         try {
-          const alreadyMigratedV29 = localStorage.getItem(STORAGE_KEYS.MIGRATED_V29);
-          const savedV2 = localStorage.getItem(STORAGE_KEYS.ROUTINES);
-
-          if (savedV2) {
-            const parsed = JSON.parse(savedV2);
-            if (!alreadyMigratedV29) {
-              const withoutDescarga = parsed.filter(
-                (r) => r.id !== ROUTINE_DESCARGA_ARTICULAR.id
-              );
-              const merged = [ROUTINE_DESCARGA_ARTICULAR, ...withoutDescarga];
-              localStorage.setItem(STORAGE_KEYS.MIGRATED_V29, 'true');
-              localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(merged));
-              return merged;
-            }
-            return parsed;
+          const alreadyMigratedV31 = localStorage.getItem(STORAGE_KEYS.MIGRATED_V31);
+          if (!alreadyMigratedV31) {
+            localStorage.setItem(STORAGE_KEYS.MIGRATED_V31, 'true');
+            localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(DEFAULT_ROUTINES));
+            return DEFAULT_ROUTINES;
           }
-
-          localStorage.setItem(STORAGE_KEYS.MIGRATED_V29, 'true');
-          return DEFAULT_ROUTINES;
+          const savedV2 = localStorage.getItem(STORAGE_KEYS.ROUTINES);
+          return savedV2 ? JSON.parse(savedV2) : DEFAULT_ROUTINES;
         } catch (e) {
           return DEFAULT_ROUTINES;
         }
@@ -720,15 +825,15 @@
       const [defaultRestSeconds, setDefaultRestSeconds] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEYS.DEFAULT_REST);
-          return saved ? Number(saved) : 45;
+          return saved ? Number(saved) : 60;
         } catch (e) {
-          return 45;
+          return 60;
         }
       });
 
       const [restTimer, setRestTimer] = useState({
         isRunning: false,
-        totalSeconds: 45,
+        totalSeconds: 60,
         remainingSeconds: 0,
         endTime: null,
         exerciseName: ''
@@ -785,7 +890,6 @@
         const weeksList = [];
         const weekMap = new Map();
 
-        // Construir las últimas 8 semanas (de hace 7 semanas hasta la actual)
         for (let i = 7; i >= 0; i--) {
           const mon = new Date(currentMonday);
           mon.setDate(mon.getDate() - i * 7);
@@ -967,7 +1071,7 @@
       }, [restTimer.isRunning, restTimer.endTime, stopRestTimer, showToast]);
 
       // ==========================================
-      // 9. CUENTA ATRÁS DE EJERCICIO (RODILLO / ESTIRAMIENTOS)
+      // 9. CUENTA ATRÁS DE EJERCICIO (WALL SIT / COPENHAGEN / RODILLO)
       // ==========================================
       const startExerciseCountdown = (exerciseIndex, setIndex) => {
         startAudioKeepAlive();
@@ -1061,8 +1165,8 @@
           const exInfo = getExerciseById(targetEx.exerciseId);
 
           if (targetSet.side === 'IZQ') {
-            startRestTimer(10, `🦵 Cambio a pierna DERECHA (${targetSet.pairNum} DER)`);
-            showToast(`🦵 ¡Lado IZQ listo! Cambia a pierna DERECHA (${targetSet.pairNum} DER)`);
+            startRestTimer(10, `🦵 Cambio a lado DERECHO (${targetSet.pairNum} DER)`);
+            showToast(`🦵 ¡Lado IZQ listo! Cambia al lado DERECHO (${targetSet.pairNum} DER)`);
           } else if (targetEx.isSupersetWithNext) {
             const nextEx = prev.exercises[exIdx + 1];
             const nextExName = nextEx ? getExerciseById(nextEx.exerciseId).name : 'siguiente ejercicio';
@@ -1206,6 +1310,7 @@
               isSupersetWithNext: false,
               isTimed: newEx.isTimed,
               targetSeconds: 30,
+              restSeconds: 60,
               note: ''
             }
           ]);
@@ -1251,6 +1356,7 @@
               isSupersetWithNext: false,
               isTimed: Boolean(exInfo.isTimed),
               targetSeconds: exInfo.defaultDuration || 30,
+              restSeconds: 60,
               note: ''
             }
           ];
@@ -1291,6 +1397,14 @@
         );
       };
 
+      const updateConfigRestSeconds = (exerciseId, secs) => {
+        setRoutineConfigs((prev) =>
+          prev.map((c) =>
+            c.exerciseId === exerciseId ? { ...c, restSeconds: Number(secs) } : c
+          )
+        );
+      };
+
       const updateConfigNote = (exerciseId, noteText) => {
         setRoutineConfigs((prev) =>
           prev.map((c) =>
@@ -1301,11 +1415,15 @@
 
       const toggleSupersetByExerciseId = (exerciseId) => {
         setRoutineConfigs((prev) =>
-          prev.map((c) =>
-            c.exerciseId === exerciseId
-              ? { ...c, isSupersetWithNext: !c.isSupersetWithNext }
-              : c
-          )
+          prev.map((c) => {
+            if (c.exerciseId !== exerciseId) return c;
+            const nextState = !c.isSupersetWithNext;
+            return {
+              ...c,
+              isSupersetWithNext: nextState,
+              restSeconds: nextState ? 0 : c.restSeconds || 60
+            };
+          })
         );
       };
 
@@ -1333,16 +1451,20 @@
           return;
         }
 
-        const cleanedConfigs = routineConfigs.map((cfg, idx) => ({
-          exerciseId: cfg.exerciseId,
-          targetSets: Number(cfg.targetSets) || 2,
-          defaultReps: Number(cfg.defaultReps) || 10,
-          isUnilateral: Boolean(cfg.isUnilateral),
-          isSupersetWithNext: idx === routineConfigs.length - 1 ? false : Boolean(cfg.isSupersetWithNext),
-          isTimed: Boolean(cfg.isTimed),
-          targetSeconds: Number(cfg.targetSeconds) || 30,
-          note: (cfg.note || '').trim()
-        }));
+        const cleanedConfigs = routineConfigs.map((cfg, idx) => {
+          const isSuper = idx === routineConfigs.length - 1 ? false : Boolean(cfg.isSupersetWithNext);
+          return {
+            exerciseId: cfg.exerciseId,
+            targetSets: Number(cfg.targetSets) || 2,
+            defaultReps: Number(cfg.defaultReps) || 10,
+            isUnilateral: Boolean(cfg.isUnilateral),
+            isSupersetWithNext: isSuper,
+            isTimed: Boolean(cfg.isTimed),
+            targetSeconds: Number(cfg.targetSeconds) || 30,
+            restSeconds: isSuper ? 0 : Number(cfg.restSeconds) || 60,
+            note: (cfg.note || '').trim()
+          };
+        });
 
         if (editingRoutineId) {
           setRoutines((prev) =>
@@ -1357,7 +1479,7 @@
                 : r
             )
           );
-          showToast('Rutina y notas actualizadas');
+          showToast('Rutina actualizada');
         } else {
           const created = {
             id: 'routine_' + Date.now(),
@@ -1382,13 +1504,10 @@
       };
 
       const restoreOfficialRoutines = () => {
-        setRoutines((prev) => {
-          const customOnly = prev.filter(
-            (r) => !DEFAULT_ROUTINES.some((def) => def.id === r.id)
-          );
-          return [...DEFAULT_ROUTINES, ...customOnly];
-        });
-        showToast('✅ Las 4 rutinas base están listas');
+        if (window.confirm('¿Reemplazar la lista actual y cargar únicamente Full Body A y Full Body B?')) {
+          setRoutines(DEFAULT_ROUTINES);
+          showToast('✅ Rutinas Full Body A y B cargadas');
+        }
       };
 
       const handleDeleteHistorySession = (sessionId) => {
@@ -1399,7 +1518,7 @@
       };
 
       // ==========================================
-      // 12. FLUJO DE ENTRENAMIENTO EN VIVO (SOLO CUENTA LO MARCADO CON ✓)
+      // 12. FLUJO DE ENTRENAMIENTO EN VIVO (RESPETA DESCANSOS PROGRAMADOS Y SOLO GUARDA ✓)
       // ==========================================
       const startRoutine = (routine) => {
         startAudioKeepAlive();
@@ -1414,7 +1533,11 @@
           const isUnilateral = cfg.isUnilateral !== undefined ? Boolean(cfg.isUnilateral) : Boolean(exInfo.isUnilateral);
           const defaultSecs = Number(cfg.targetSeconds) || exInfo.defaultDuration || 30;
           const fallbackReps = Number(cfg.defaultReps) || 10;
-          const assignedRest = isSuperset ? 0 : isTimed ? 20 : defaultRestSeconds;
+          const assignedRest = isSuperset
+            ? 0
+            : cfg.restSeconds !== undefined
+            ? Number(cfg.restSeconds)
+            : defaultRestSeconds;
 
           const setsArray = buildSetsForExercise(
             exId,
@@ -1624,13 +1747,13 @@
         if (willBeCompleted && targetEx && targetSet) {
           const exInfo = getExerciseById(targetEx.exerciseId);
           if (targetSet.side === 'IZQ') {
-            startRestTimer(10, `🦵 Cambia a pierna DERECHA (${targetSet.pairNum} DER)`);
+            startRestTimer(10, `🦵 Cambia al lado DERECHO (${targetSet.pairNum} DER)`);
             showToast(`🦵 Lado IZQ hecho → Haz ahora el lado DERECHO (${targetSet.pairNum} DER)`);
           } else if (targetEx.isSupersetWithNext) {
             stopRestTimer();
             const nextEx = activeWorkout.exercises[exerciseIndex + 1];
             const nextExName = nextEx ? getExerciseById(nextEx.exerciseId).name : 'siguiente ejercicio';
-            showToast(`⚡ SUPERSERIE (0s) → Pasa a: ${nextExName}`);
+            showToast(`⚡ SUPERSERIE (0") → Pasa a: ${nextExName}`);
           } else {
             const customRest = targetEx.restSeconds > 0 ? targetEx.restSeconds : defaultRestSeconds;
             const setLabel = targetSet.side ? `${targetSet.pairNum} ${targetSet.side}` : `S${setIndex + 1}`;
@@ -1718,7 +1841,7 @@
           if (!prev) return prev;
           const newSets = buildSetsForExercise(
             exerciseId,
-            2,
+            3,
             isTimed,
             isUnilateral,
             defaultSecs,
@@ -1734,7 +1857,7 @@
                 isTimed,
                 isUnilateral,
                 isSupersetWithNext: false,
-                restSeconds: isTimed ? 20 : defaultRestSeconds,
+                restSeconds: 60,
                 note: '',
                 sets: newSets
               }
@@ -1745,7 +1868,6 @@
         showToast('Ejercicio añadido');
       };
 
-      // Volumen en vivo: suma EXCLUSIVAMENTE las series marcadas con ✓
       const liveWorkoutStats = useMemo(() => {
         if (!activeWorkout) return { completedVolume: 0, totalSets: 0, completedSets: 0 };
         let completedVolume = 0;
@@ -1771,7 +1893,6 @@
         };
       }, [activeWorkout]);
 
-      // Al finalizar: guarda SOLO las series con tick verde (✓) y descarta ejercicios sin ninguna serie hecha
       const finishWorkout = () => {
         if (!activeWorkout) return;
 
@@ -1865,7 +1986,7 @@
         const totalHistoricalVolume = history.reduce((acc, s) => acc + (Number(s.totalVolume) || 0), 0);
         const backupPayload = {
           app: 'PulseLift PWA',
-          version: '3.0.0',
+          version: '3.1.0',
           exportedAt: new Date().toISOString(),
           metrics: {
             totalSessions: history.length,
@@ -1921,7 +2042,7 @@
               [];
             const importedActive =
               dataRoot[STORAGE_KEYS.ACTIVE_WORKOUT] || dataRoot.activeWorkout || null;
-            const importedRest = Number(dataRoot[STORAGE_KEYS.DEFAULT_REST]) || 45;
+            const importedRest = Number(dataRoot[STORAGE_KEYS.DEFAULT_REST]) || 60;
 
             setRoutines(importedRoutines);
             setHistory(importedHistory);
@@ -1985,7 +2106,7 @@
                   PulseLift
                 </h1>
                 <span className="text-[9px] font-black bg-lime-400/20 text-lime-400 border border-lime-400/40 px-1 py-0.5 rounded shrink-0">
-                  v3.0
+                  v3.1
                 </span>
               </div>
             </div>
@@ -2070,10 +2191,10 @@
                   <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 text-center space-y-3">
                     <p className="text-zinc-400 text-xs">No tienes rutinas guardadas.</p>
                     <button
-                      onClick={restoreOfficialRoutines}
+                      onClick={() => setRoutines(DEFAULT_ROUTINES)}
                       className="bg-lime-400 text-zinc-950 font-bold px-4 py-2.5 rounded-xl text-xs"
                     >
-                      Cargar mis 4 Rutinas Base
+                      Cargar Full Body A y B
                     </button>
                   </div>
                 ) : (
@@ -2116,6 +2237,7 @@
                             const isTimed = cfg.isTimed !== undefined ? cfg.isTimed : ex.isTimed;
                             const isUni = cfg.isUnilateral !== undefined ? cfg.isUnilateral : ex.isUnilateral;
                             const setsNum = Number(cfg.targetSets) || 2;
+                            const restSecs = cfg.isSupersetWithNext ? 0 : cfg.restSeconds !== undefined ? Number(cfg.restSeconds) : 60;
                             const prevWasSuperset = idx > 0 && routine.exerciseConfigs[idx - 1]?.isSupersetWithNext;
                             return (
                               <div
@@ -2131,9 +2253,13 @@
                                     {idx + 1}. {ex.name}
                                   </span>
                                   <div className="flex items-center gap-1 shrink-0">
-                                    {cfg.isSupersetWithNext && (
+                                    {cfg.isSupersetWithNext ? (
                                       <span className="text-[9px] bg-sky-500 text-zinc-950 font-black px-1 py-0.5 rounded">
                                         ⚡SUPER
+                                      </span>
+                                    ) : (
+                                      <span className="text-[9px] bg-zinc-900 text-zinc-400 border border-zinc-800 font-bold px-1 py-0.5 rounded">
+                                        ⏱️{formatRestShort(restSecs)}
                                       </span>
                                     )}
                                     {isTimed && (
@@ -2143,11 +2269,11 @@
                                     )}
                                     {isUni ? (
                                       <span className="font-extrabold text-sky-300 bg-sky-950/80 border border-sky-500/30 px-1.5 py-0.5 rounded text-[10px]">
-                                        🦵 {setsNum}×pierna ({setsNum * 2})
+                                        🦵 {setsNum}×lado
                                       </span>
                                     ) : (
                                       <span className="font-extrabold text-lime-400 bg-zinc-800 px-1.5 py-0.5 rounded text-[10px]">
-                                        {setsNum} series
+                                        {setsNum}x
                                       </span>
                                     )}
                                   </div>
@@ -2206,19 +2332,19 @@
                       type="text"
                       value={newRoutineName}
                       onChange={(e) => setNewRoutineName(e.target.value)}
-                      placeholder="Ej. Full Body - Protección Articular"
+                      placeholder="Ej. Rutina Full Body A"
                       className="w-full bg-zinc-950 border border-zinc-700 focus:border-lime-400 rounded-lg px-3 py-2 text-sm text-white outline-none"
                     />
                   </div>
                   <div>
                     <label className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
-                      Subtítulo / Momento de la rutina (Opcional)
+                      Subtítulo (Opcional)
                     </label>
                     <input
                       type="text"
                       value={newRoutineSubtitle}
                       onChange={(e) => setNewRoutineSubtitle(e.target.value)}
-                      placeholder="Ej. Semanas de descarga / Sábado o domingo..."
+                      placeholder="Opcional..."
                       className="w-full bg-zinc-950 border border-zinc-800 focus:border-lime-400 rounded-lg px-3 py-1.5 text-xs text-lime-300 outline-none"
                     />
                   </div>
@@ -2298,7 +2424,7 @@
                               </span>
                               {ex.isUnilateral && (
                                 <span className="text-[9px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded">
-                                  🦵 Por pierna (Izq/Der)
+                                  🦵 Por lado (Izq/Der)
                                 </span>
                               )}
                               {ex.isTimed && (
@@ -2322,13 +2448,13 @@
                           <div className="mt-2.5 pt-2.5 border-t border-zinc-800/90 space-y-2.5">
                             <div>
                               <label className="block text-[10px] font-bold text-amber-300 mb-1">
-                                📌 Nota / Repeticiones / Agarre / Pauta:
+                                📌 Nota (Series x Reps / Tiempo):
                               </label>
                               <input
                                 type="text"
                                 value={cfg.note || ''}
                                 onChange={(e) => updateConfigNote(ex.id, e.target.value)}
-                                placeholder="Ej: 3x15-20 reps, miniband sobre rodillas..."
+                                placeholder="Ej: 3 x 10-12"
                                 className="w-full bg-zinc-950 border border-amber-500/40 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-amber-200 placeholder-zinc-600 outline-none"
                               />
                             </div>
@@ -2336,7 +2462,7 @@
                             <div className="flex items-center justify-between gap-1.5 flex-wrap">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[11px] font-bold text-zinc-300">
-                                  {cfg.isUnilateral ? 'Series × pierna:' : 'Series:'}
+                                  {cfg.isUnilateral ? 'Series × lado:' : 'Series:'}
                                 </span>
                                 <div className="flex items-center bg-zinc-950 border border-zinc-700 rounded-lg overflow-hidden">
                                   <button
@@ -2359,6 +2485,21 @@
                                 </div>
                               </div>
 
+                              {/* Selector de descanso programado para este ejercicio */}
+                              {!cfg.isSupersetWithNext && (
+                                <select
+                                  value={cfg.restSeconds !== undefined ? cfg.restSeconds : 60}
+                                  onChange={(e) => updateConfigRestSeconds(ex.id, Number(e.target.value))}
+                                  className="bg-zinc-950 border border-zinc-700 text-zinc-200 text-[10px] font-bold rounded-lg px-2 py-1.5 outline-none"
+                                >
+                                  {REST_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      ⏱️ Desc: {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+
                               <button
                                 type="button"
                                 onClick={() => toggleConfigUnilateral(ex.id)}
@@ -2369,7 +2510,7 @@
                                 }`}
                               >
                                 {cfg.isUnilateral
-                                  ? `🦵 Izq/Der (${cfg.targetSets * 2} tot.)`
+                                  ? `🦵 Izq/Der (${cfg.targetSets * 2})`
                                   : '🧍 Bilateral'}
                               </button>
 
@@ -2542,7 +2683,6 @@
                         const currentExRest = exerciseItem.restSeconds;
                         const isNotLast = exIndex < activeWorkout.exercises.length - 1;
 
-                        // Solo suma lo que está marcado con ✓ en este ejercicio
                         const exerciseVolume = exerciseItem.sets.reduce((acc, s) => {
                           if (!s.completed) return acc;
                           const w = isTimed ? 0 : parseFloat(s.weight) || 0;
@@ -2598,7 +2738,7 @@
                                   type="text"
                                   value={exerciseItem.note || ''}
                                   onChange={(e) => updateLiveExerciseNote(exIndex, e.target.value)}
-                                  placeholder="Añadir nota (reps, agarre, altura polea...)"
+                                  placeholder="Añadir nota (series x reps...)"
                                   className="w-full bg-transparent text-[11px] font-semibold text-amber-300 placeholder-amber-300/40 outline-none"
                                 />
                               </div>
@@ -2639,7 +2779,7 @@
                                           : 'bg-zinc-950 border-zinc-800 text-zinc-400'
                                       }`}
                                     >
-                                      ⚡ {isSuperset ? 'Super (0s)' : '+ Super'}
+                                      ⚡ {isSuperset ? 'Super (0")' : '+ Super'}
                                     </button>
                                   )}
                                 </div>
@@ -2652,17 +2792,15 @@
                                     }
                                     className="bg-zinc-950 border border-zinc-700 text-zinc-300 text-[10px] font-semibold rounded px-1.5 py-0.5 outline-none shrink-0"
                                   >
-                                    <option value={15}>Desc: 15s</option>
-                                    <option value={20}>Desc: 20s</option>
-                                    <option value={30}>Desc: 30s</option>
-                                    <option value={45}>Desc: 45s</option>
-                                    <option value={60}>Desc: 60s</option>
-                                    <option value={90}>Desc: 90s</option>
-                                    <option value={120}>Desc: 120s</option>
+                                    {REST_OPTIONS.map((opt) => (
+                                      <option key={opt.value} value={opt.value}>
+                                        Desc: {opt.label}
+                                      </option>
+                                    ))}
                                   </select>
                                 ) : (
                                   <span className="text-[10px] text-sky-400 font-bold">
-                                    Sin descanso (0s)
+                                    Sin descanso (0")
                                   </span>
                                 )}
                               </div>
@@ -2911,7 +3049,7 @@
               </div>
             )}
 
-            {/* VISTA 3: HISTORIAL + 2 GRÁFICOS DE BARRAS SEMANALES (ÚLTIMAS 8 SEMANAS) */}
+            {/* VISTA 3: HISTORIAL + 2 GRÁFICOS DE BARRAS SEMANALES */}
             {activeTab === 'history' && (
               <div className="space-y-4">
                 <div>
@@ -2921,7 +3059,6 @@
                   </p>
                 </div>
 
-                {/* GRÁFICO 1: VOLUMEN EN KILOS POR SEMANA */}
                 <WeeklyBarChart
                   title="🏋️ Volumen Semanal en Kilos"
                   subtitle="Tonelaje total movido (Lun – Dom)"
@@ -2933,7 +3070,6 @@
                   unitLabel="kg"
                 />
 
-                {/* GRÁFICO 2: TIEMPO DE ENTRENAMIENTO POR SEMANA */}
                 <WeeklyBarChart
                   title="⏱️ Tiempo Semanal de Entreno"
                   subtitle="Minutos acumulados por semana (Lun – Dom)"
@@ -2945,7 +3081,6 @@
                   unitLabel=""
                 />
 
-                {/* LISTADO DE SESIONES */}
                 <div className="pt-1 space-y-3">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-400 px-1">
                     Sesiones Registradas ({history.length})
@@ -3001,477 +3136,4 @@
                           <div className="space-y-1.5">
                             {session.exercises?.map((exItem, idx) => {
                               const exData = getExerciseById(exItem.exerciseId);
-                              const isTimed = exItem.isTimed !== undefined ? exItem.isTimed : exData.isTimed;
-                              return (
-                                <div key={idx} className="text-[11px] space-y-0.5">
-                                  <p className="font-bold text-zinc-200 truncate">{exData.name}</p>
-                                  {exItem.note && (
-                                    <p className="text-[10px] text-amber-300/80">📌 {exItem.note}</p>
-                                  )}
-                                  <div className="flex flex-wrap gap-1">
-                                    {exItem.sets?.map((s, sIdx) => {
-                                      const label = s.side
-                                        ? `${s.pairNum || Math.floor(sIdx / 2) + 1}${s.side}`
-                                        : `S${sIdx + 1}`;
-                                      return (
-                                        <span
-                                          key={sIdx}
-                                          className="bg-zinc-950 border border-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded"
-                                        >
-                                          {label}:{' '}
-                                          <strong className="text-zinc-200">
-                                            {isTimed ? `⏳${s.reps}s` : `${s.weight}kg×${s.reps}`}
-                                          </strong>
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* VISTA 4: AJUSTES, SONIDO Y BACKUP */}
-            {activeTab === 'settings' && (
-              <div className="space-y-4">
-                <div>
-                  <h2 className="text-base font-bold text-white">Ajustes y Respaldo</h2>
-                  <p className="text-[11px] text-zinc-400">
-                    Versión 3.0 — Gráficos Semanales + Registro Estricto con ✓
-                  </p>
-                </div>
-
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
-                  <h3 className="font-bold text-xs text-white">➕ Crear Ejercicio Propio</h3>
-                  <p className="text-[11px] text-zinc-400">
-                    Añade cualquier ejercicio nuevo al catálogo directamente desde el iPhone:
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewExerciseModal(true)}
-                    className="w-full py-2.5 rounded-xl bg-sky-500 text-zinc-950 font-black text-xs shadow"
-                  >
-                    + Crear Ejercicio Nuevo en la Base de Datos
-                  </button>
-                </div>
-
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
-                  <h3 className="font-bold text-xs text-white">📋 Cargar las 4 Rutinas Oficiales</h3>
-                  <p className="text-[11px] text-zinc-400">
-                    Restaura las 4 rutinas base (sin borrar las personalizadas que hayas creado tú):
-                  </p>
-                  <button
-                    type="button"
-                    onClick={restoreOfficialRoutines}
-                    className="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-lime-400 font-bold text-xs border border-zinc-700"
-                  >
-                    ➕ Restaurar / Cargar las 4 Rutinas Oficiales
-                  </button>
-                </div>
-
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3">
-                  <h3 className="font-bold text-xs text-white">Copia de Seguridad (.JSON)</h3>
-                  <div className="grid grid-cols-1 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleExportData}
-                      className="w-full py-3 rounded-xl bg-lime-400 text-zinc-950 font-extrabold text-xs flex items-center justify-center gap-1.5"
-                    >
-                      <span>⬇️</span>
-                      <span>Exportar Datos (.json)</span>
-                    </button>
-
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".json,application/json"
-                      onChange={handleImportData}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full py-3 rounded-xl bg-sky-500 text-zinc-950 font-extrabold text-xs flex items-center justify-center gap-1.5"
-                    >
-                      <span>⬆️</span>
-                      <span>Importar Datos (.json)</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-2.5">
-                  <h3 className="font-bold text-xs text-white">Actualizar Caché de la Web App</h3>
-                  <button
-                    type="button"
-                    onClick={forceAppReload}
-                    className="w-full py-2.5 rounded-xl bg-zinc-800 text-zinc-200 font-bold text-xs"
-                  >
-                    🔄 Forzar recarga de última versión (v3.0)
-                  </button>
-                </div>
-              </div>
-            )}
-          </main>
-
-          {/* BARRA FLOTANTE 1: CUENTA ATRÁS DE EJERCICIO */}
-          {exerciseTimer.isRunning && (
-            <div className="fixed floating-bar-pos left-1/2 -translate-x-1/2 w-full max-w-md z-40 px-2.5">
-              <div className="bg-zinc-900/95 backdrop-blur-xl border border-orange-400 rounded-xl px-2.5 py-2 shadow-2xl space-y-1.5">
-                <div className="w-full h-1 bg-zinc-800 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-orange-400 transition-all duration-200"
-                    style={{ width: `${exerciseProgressPercent}%` }}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-sm font-black font-mono text-orange-300 bg-zinc-950 px-2 py-0.5 rounded border border-orange-500/40 shrink-0">
-                    ⏳ {formatClock(exerciseTimer.remainingSeconds)}
-                  </span>
-
-                  <p className="text-[11px] font-bold text-white truncate min-w-0 flex-1">
-                    {exerciseTimer.exerciseName}
-                  </p>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={pauseOrResumeExerciseTimer}
-                      className="px-2 py-1 rounded bg-zinc-800 text-white font-bold text-[11px]"
-                    >
-                      {exerciseTimer.isPaused ? '▶' : '⏸'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => adjustExerciseTimer(15)}
-                      className="px-2 py-1 rounded bg-zinc-800 text-zinc-200 font-bold text-[11px]"
-                    >
-                      +15s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const { exerciseIndex, setIndex } = exerciseTimer;
-                        stopExerciseTimer();
-                        if (exerciseIndex !== null && setIndex !== null) {
-                          completeTimedSetAutomatically(exerciseIndex, setIndex);
-                        }
-                      }}
-                      className="px-2 py-1 rounded bg-lime-400 text-zinc-950 font-black text-[11px]"
-                    >
-                      ✓
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* BARRA FLOTANTE 2: TEMPORIZADOR DE DESCANSO */}
-          {restTimer.isRunning && !exerciseTimer.isRunning && (
-            <div className="fixed floating-bar-pos left-1/2 -translate-x-1/2 w-full max-w-md z-40 px-2.5">
-              <div className="bg-zinc-900/95 backdrop-blur-xl border border-sky-400 rounded-xl px-2.5 py-2 shadow-2xl space-y-1.5">
-                <div className="w-full h-1 bg-zinc-800 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-sky-400 transition-all duration-300"
-                    style={{ width: `${restProgressPercent}%` }}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-sm font-black font-mono text-sky-300 bg-zinc-950 px-2 py-0.5 rounded border border-sky-500/40 shrink-0">
-                    ⏱️ {formatClock(restTimer.remainingSeconds)}
-                  </span>
-
-                  <p className="text-[11px] font-semibold text-zinc-200 truncate min-w-0 flex-1">
-                    {restTimer.exerciseName || 'Descanso'}
-                  </p>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => adjustRestTimer(-15)}
-                      className="px-2 py-1 rounded bg-zinc-800 text-zinc-200 font-bold text-[11px]"
-                    >
-                      -15s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => adjustRestTimer(15)}
-                      className="px-2 py-1 rounded bg-zinc-800 text-zinc-200 font-bold text-[11px]"
-                    >
-                      +15s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={stopRestTimer}
-                      className="px-2 py-1 rounded bg-red-500/20 border border-red-500/40 text-red-300 font-bold text-[11px]"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* MODAL: CREAR EJERCICIO PERSONALIZADO */}
-          {showNewExerciseModal && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="bg-zinc-900 border border-zinc-700 w-full max-w-sm rounded-2xl p-4 space-y-3 shadow-2xl">
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-                  <h3 className="font-bold text-sm text-white">Crear Ejercicio Nuevo</h3>
-                  <button
-                    onClick={() => setShowNewExerciseModal(false)}
-                    className="text-zinc-400 text-xs font-bold px-2 py-1"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
-                      Nombre del Ejercicio
-                    </label>
-                    <input
-                      type="text"
-                      value={customExName}
-                      onChange={(e) => setCustomExName(e.target.value)}
-                      placeholder="Ej. Paseo del Granjero con Mancuernas"
-                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
-                      Categoría
-                    </label>
-                    <select
-                      value={customExCategory}
-                      onChange={(e) => setCustomExCategory(e.target.value)}
-                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
-                    >
-                      {CATEGORIES.filter((c) => c !== 'Todas').map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
-                      Equipamiento
-                    </label>
-                    <input
-                      type="text"
-                      value={customExEquipment}
-                      onChange={(e) => setCustomExEquipment(e.target.value)}
-                      placeholder="Ej. Mancuernas / Miniband / Polea"
-                      className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white outline-none"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setCustomExUnilateral(!customExUnilateral)}
-                      className={`py-2 px-2 rounded-lg text-[11px] font-bold border ${
-                        customExUnilateral
-                          ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                          : 'bg-zinc-950 border-zinc-800 text-zinc-400'
-                      }`}
-                    >
-                      {customExUnilateral ? '🦵 Unilateral (Izq/Der)' : '🧍 Bilateral'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setCustomExTimed(!customExTimed)}
-                      className={`py-2 px-2 rounded-lg text-[11px] font-bold border ${
-                        customExTimed
-                          ? 'bg-orange-500/20 border-orange-400 text-orange-300'
-                          : 'bg-zinc-950 border-zinc-800 text-zinc-400'
-                      }`}
-                    >
-                      {customExTimed ? '⏳ Por Tiempo (Segs)' : '🔢 Por Repeticiones'}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleCreateCustomExercise}
-                  className="w-full py-3 rounded-xl bg-lime-400 text-zinc-950 font-black text-xs shadow-lg"
-                >
-                  Guardar Ejercicio en el Catálogo
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* MODAL: AÑADIR EJERCICIO EN VIVO */}
-          {showAddExerciseModal && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
-              <div className="bg-zinc-900 border border-zinc-700 w-full max-w-md rounded-2xl p-3.5 max-h-[80vh] flex flex-col space-y-2.5">
-                <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-                  <h3 className="font-bold text-sm text-white">Añadir Ejercicio</h3>
-                  <button
-                    onClick={() => setShowAddExerciseModal(false)}
-                    className="text-zinc-400 text-xs font-bold px-2 py-1"
-                  >
-                    Cerrar ✕
-                  </button>
-                </div>
-                <div className="overflow-y-auto space-y-1.5 pr-1">
-                  {allExercises.map((ex) => (
-                    <button
-                      key={ex.id}
-                      onClick={() => addExerciseToActiveWorkout(ex.id)}
-                      className="w-full text-left p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-xs text-white truncate">
-                          {ex.name} {ex.isUnilateral ? '🦵' : ''} {ex.isTimed ? '⏳' : ''}
-                        </p>
-                        <p className="text-[10px] text-zinc-400 truncate">{ex.category}</p>
-                      </div>
-                      <span className="text-lime-400 font-bold text-xs shrink-0">+ Añadir</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* MODAL DE ALERTAS APPLE WATCH */}
-          {watchModal && (
-            <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-              <div className="bg-zinc-900 border-2 border-lime-400/80 rounded-3xl p-5 max-w-sm w-full text-center space-y-4 shadow-2xl">
-                <div className="w-12 h-12 rounded-2xl bg-zinc-800 mx-auto flex items-center justify-center text-2xl">
-                  ⌚
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-lime-400">
-                    Sincronización Reloj
-                  </span>
-                  <h3 className="text-base font-black text-white leading-snug">
-                    {watchModal.message}
-                  </h3>
-                </div>
-
-                {watchModal.summary && (
-                  <div className="space-y-2">
-                    <div className="bg-orange-500/15 border border-orange-500/40 rounded-xl p-2.5 text-center">
-                      <p className="text-[9px] font-extrabold uppercase text-orange-400">
-                        ⏱️ Tiempo Total (Para Strava)
-                      </p>
-                      <p className="text-lg font-black text-white mt-0.5">
-                        {formatStravaTime(watchModal.summary.durationSeconds)}
-                      </p>
-                      <p className="text-[10px] text-zinc-400">
-                        {formatTimeOnly(watchModal.summary.startedAt)} - {formatTimeOnly(watchModal.summary.finishedAt)}
-                      </p>
-                    </div>
-
-                    <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 grid grid-cols-2 gap-2 text-center">
-                      <div>
-                        <p className="text-[10px] text-zinc-400">Volumen Hecho</p>
-                        <p className="text-sm font-black text-lime-400">
-                          {watchModal.summary.totalVolume} kg
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-zinc-400">Series ✓</p>
-                        <p className="text-sm font-black text-sky-400">
-                          {watchModal.summary.totalSets}
-                        </p>
-                      </div>
-                    </div>
-
-                    {watchModal.summary.skippedExercisesCount > 0 && (
-                      <p className="text-[11px] text-zinc-400">
-                        Se omitieron {watchModal.summary.skippedExercisesCount} ejercicio(s) sin series marcadas con ✓.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <button
-                  onClick={() => {
-                    startAudioKeepAlive();
-                    setWatchModal(null);
-                  }}
-                  className="w-full py-3 rounded-xl bg-lime-400 text-zinc-950 font-black text-sm"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* BARRA DE NAVEGACIÓN INFERIOR */}
-          <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-40 bg-zinc-950/95 backdrop-blur-lg border-t border-zinc-800 px-2 pt-1.5 safe-nav grid grid-cols-4 gap-1">
-            <button
-              onClick={() => {
-                setIsCreatingRoutine(false);
-                setActiveTab('routines');
-              }}
-              className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                activeTab === 'routines' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400'
-              }`}
-            >
-              <span className="text-base leading-none">📋</span>
-              <span className="text-[10px] font-bold mt-1">Rutinas</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('workout')}
-              className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition relative ${
-                activeTab === 'workout' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400'
-              }`}
-            >
-              {activeWorkout && (
-                <span className="absolute top-1 right-5 w-2 h-2 rounded-full bg-lime-400 animate-ping" />
-              )}
-              <span className="text-base leading-none">🏋️</span>
-              <span className="text-[10px] font-bold mt-1">Entreno</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('history')}
-              className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                activeTab === 'history' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400'
-              }`}
-            >
-              <span className="text-base leading-none">📈</span>
-              <span className="text-[10px] font-bold mt-1">Historial</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('settings')}
-              className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
-                activeTab === 'settings' ? 'text-lime-400 bg-zinc-900' : 'text-zinc-400'
-              }`}
-            >
-              <span className="text-base leading-none">⚙️</span>
-              <span className="text-[10px] font-bold mt-1">Ajustes</span>
-            </button>
-          </nav>
-        </div>
-      );
-    }
-
-    const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<App />);
-  </script>
-</body>
-</html>
+                              const
