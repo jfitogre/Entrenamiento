@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v3.2 — Fuerza & Recuperación</title>
+  <title>PulseLift v3.3 — Fuerza & Recuperación</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -31,21 +31,13 @@
     };
   </script>
 
-  <!-- Librerías desde jsDelivr (más estable que unpkg) -->
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"></script>
+  <!-- Solo React 18 desde jsDelivr (Sin Babel, carga nativa instantánea) -->
+  <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
+  <script crossorigin="anonymous" src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
 
   <style>
-    * {
-      -webkit-tap-highlight-color: transparent;
-      box-sizing: border-box;
-    }
-    html {
-      -webkit-text-size-adjust: 100%;
-      text-size-adjust: 100%;
-      font-size: 14px;
-    }
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; font-size: 14px; }
     body {
       background-color: #09090b;
       color: #f4f4f5;
@@ -55,23 +47,12 @@
       width: 100%;
     }
     input[type="number"]::-webkit-inner-spin-button,
-    input[type="number"]::-webkit-outer-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     input[type="number"] { -moz-appearance: textfield; }
-    .safe-top {
-      padding-top: max(0.6rem, env(safe-area-inset-top));
-    }
-    .safe-bottom {
-      padding-bottom: calc(9.5rem + env(safe-area-inset-bottom));
-    }
-    .safe-nav {
-      padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
-    }
-    .floating-bar-pos {
-      bottom: calc(4.5rem + env(safe-area-inset-bottom));
-    }
+    .safe-top { padding-top: max(0.6rem, env(safe-area-inset-top)); }
+    .safe-bottom { padding-bottom: calc(9.5rem + env(safe-area-inset-bottom)); }
+    .safe-nav { padding-bottom: max(0.45rem, env(safe-area-inset-bottom)); }
+    .floating-bar-pos { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
@@ -80,570 +61,847 @@
   <div id="root">
     <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;color:#a1a1aa;font-family:-apple-system,sans-serif;">
       <div style="width:42px;height:42px;border-radius:12px;background:#a4ff00;color:#09090b;font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center;margin-bottom:12px;">P</div>
-      <div style="color:#fff;font-weight:700;font-size:15px;">Cargando PulseLift v3.2...</div>
+      <div style="color:#fff;font-weight:700;font-size:15px;">Cargando PulseLift v3.3...</div>
       <div id="boot-error" style="margin-top:16px;color:#f87171;font-size:12px;max-width:320px;word-break:break-word;"></div>
     </div>
   </div>
 
-  <!-- Capturador global de errores para evitar pantallas negras silenciosas -->
   <script>
     window.addEventListener('error', function (ev) {
       var box = document.getElementById('boot-error');
-      if (box) {
-        box.textContent = 'Error detectado: ' + (ev.message || 'Fallo al iniciar') + ' (línea ' + (ev.lineno || '?') + ')';
+      if (box && !window.__PULSELIFT_MOUNTED__) {
+        box.textContent = 'Error: ' + (ev.message || 'Fallo al iniciar') + ' (línea ' + (ev.lineno || '?') + ')';
       }
     });
-    setTimeout(function () {
-      if (!window.__PULSELIFT_MOUNTED__) {
+
+    (function () {
+      if (typeof React === 'undefined' || typeof ReactDOM === 'undefined') {
         var box = document.getElementById('boot-error');
-        if (box && !box.textContent) {
-          box.innerHTML = 'Tarda demasiado en cargar. Comprueba tu conexión o pulsa para recargar.<br><br><button onclick="location.reload()" style="background:#a4ff00;color:#09090b;border:none;padding:8px 16px;border-radius:10px;font-weight:800;">Recargar</button>';
+        if (box) box.textContent = 'No se pudo descargar React. Comprueba tu conexión a internet y recarga.';
+        return;
+      }
+
+      var h = React.createElement;
+      var useState = React.useState;
+      var useEffect = React.useEffect;
+      var useMemo = React.useMemo;
+      var useRef = React.useRef;
+      var useCallback = React.useCallback;
+
+      // ==========================================
+      // 0. ERROR BOUNDARY
+      // ==========================================
+      class ErrorBoundary extends React.Component {
+        constructor(props) {
+          super(props);
+          this.state = { hasError: false, errorMsg: '' };
         }
-      }
-    }, 6000);
-  </script>
-
-  <script type="text/babel">
-    const { useState, useEffect, useMemo, useRef, useCallback } = React;
-
-    // ==========================================
-    // 0. ERROR BOUNDARY DE SEGURIDAD
-    // ==========================================
-    class ErrorBoundary extends React.Component {
-      constructor(props) {
-        super(props);
-        this.state = { hasError: false, errorMsg: '' };
-      }
-      static getDerivedStateFromError(error) {
-        return { hasError: true, errorMsg: error?.message || String(error) };
-      }
-      render() {
-        if (this.state.hasError) {
-          return (
-            <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-6 text-center space-y-4">
-              <div className="text-3xl">⚠️</div>
-              <h2 className="text-base font-bold text-red-400">Se produjo un error en la interfaz</h2>
-              <p className="text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 p-3 rounded-xl max-w-sm break-words">
-                {this.state.errorMsg}
-              </p>
-              <button
-                onClick={() => {
+        static getDerivedStateFromError(error) {
+          return { hasError: true, errorMsg: (error && error.message) ? error.message : String(error) };
+        }
+        render() {
+          if (this.state.hasError) {
+            return h('div', { className: 'min-h-screen bg-zinc-950 text-zinc-100 flex flex-col items-center justify-center p-6 text-center space-y-4' },
+              h('div', { className: 'text-3xl' }, '⚠️'),
+              h('h2', { className: 'text-base font-bold text-red-400' }, 'Error en la interfaz'),
+              h('p', { className: 'text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 p-3 rounded-xl max-w-sm break-words' }, this.state.errorMsg),
+              h('button', {
+                onClick: function () {
                   localStorage.removeItem('pulselift_active_workout_v2');
                   window.location.reload();
-                }}
-                className="bg-lime-400 text-zinc-950 font-black text-xs px-4 py-3 rounded-xl"
-              >
-                Reintentar y recargar
-              </button>
-            </div>
-          );
+                },
+                className: 'bg-lime-400 text-zinc-950 font-black text-xs px-4 py-3 rounded-xl'
+              }, 'Reintentar y recargar')
+            );
+          }
+          return this.props.children;
         }
-        return this.props.children;
       }
-    }
 
-    // ==========================================
-    // 1. MOTOR DE AUDIO "AMBIENT" (NO CORTA MÚSICA NI PODCASTS EN IPHONE)
-    // ==========================================
-    let sharedAudioCtx = null;
-    let keepAliveOsc = null;
-    let keepAliveGain = null;
+      // ==========================================
+      // 1. MOTOR DE AUDIO "AMBIENT" (NO CORTA MÚSICA NI PODCASTS)
+      // ==========================================
+      var sharedAudioCtx = null;
+      var keepAliveOsc = null;
+      var keepAliveGain = null;
 
-    const setAmbientAudioSession = () => {
-      try {
-        if (navigator.audioSession) {
-          navigator.audioSession.type = 'ambient';
-        }
-      } catch (e) {}
-    };
+      function setAmbientAudioSession() {
+        try {
+          if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+        } catch (e) {}
+      }
 
-    const startAudioKeepAlive = () => {
-      try {
-        setAmbientAudioSession();
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
+      function startAudioKeepAlive() {
+        try {
+          setAmbientAudioSession();
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+          if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+          if (!keepAliveOsc) {
+            keepAliveOsc = sharedAudioCtx.createOscillator();
+            keepAliveGain = sharedAudioCtx.createGain();
+            keepAliveOsc.type = 'sine';
+            keepAliveOsc.frequency.setValueAtTime(1, sharedAudioCtx.currentTime);
+            keepAliveGain.gain.setValueAtTime(0.00001, sharedAudioCtx.currentTime);
+            keepAliveOsc.connect(keepAliveGain);
+            keepAliveGain.connect(sharedAudioCtx.destination);
+            keepAliveOsc.start();
+          }
+        } catch (e) {}
+      }
 
-        if (!sharedAudioCtx) {
-          sharedAudioCtx = new AudioCtx();
-        }
-        if (sharedAudioCtx.state === 'suspended') {
-          sharedAudioCtx.resume();
-        }
+      function stopAudioKeepAlive() {
+        try {
+          if (keepAliveOsc) {
+            keepAliveOsc.stop();
+            keepAliveOsc.disconnect();
+            keepAliveOsc = null;
+          }
+          if (keepAliveGain) {
+            keepAliveGain.disconnect();
+            keepAliveGain = null;
+          }
+        } catch (e) {}
+      }
 
-        if (!keepAliveOsc) {
-          keepAliveOsc = sharedAudioCtx.createOscillator();
-          keepAliveGain = sharedAudioCtx.createGain();
-          keepAliveOsc.type = 'sine';
-          keepAliveOsc.frequency.setValueAtTime(1, sharedAudioCtx.currentTime);
-          keepAliveGain.gain.setValueAtTime(0.00001, sharedAudioCtx.currentTime);
-          keepAliveOsc.connect(keepAliveGain);
-          keepAliveGain.connect(sharedAudioCtx.destination);
-          keepAliveOsc.start();
-        }
-      } catch (e) {}
-    };
+      function triggerSoundAlert(type) {
+        try {
+          setAmbientAudioSession();
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+          if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+          var now = sharedAudioCtx.currentTime;
 
-    const stopAudioKeepAlive = () => {
-      try {
-        if (keepAliveOsc) {
-          keepAliveOsc.stop();
-          keepAliveOsc.disconnect();
-          keepAliveOsc = null;
-        }
-        if (keepAliveGain) {
-          keepAliveGain.disconnect();
-          keepAliveGain = null;
-        }
-      } catch (e) {}
-    };
-
-    const triggerSoundAlert = (type = 'alarm') => {
-      try {
-        setAmbientAudioSession();
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-
-        if (!sharedAudioCtx) {
-          sharedAudioCtx = new AudioCtx();
-        }
-        if (sharedAudioCtx.state === 'suspended') {
-          sharedAudioCtx.resume();
-        }
-
-        const now = sharedAudioCtx.currentTime;
-
-        if (type === 'tick') {
-          const osc = sharedAudioCtx.createOscillator();
-          const gain = sharedAudioCtx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(880, now);
-          gain.gain.setValueAtTime(0.35, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-          osc.connect(gain);
-          gain.connect(sharedAudioCtx.destination);
-          osc.start(now);
-          osc.stop(now + 0.12);
-        } else {
-          const pulses = [
-            { f: 1046.5, d: 0.0, l: 0.14 },
-            { f: 1046.5, d: 0.18, l: 0.14 },
-            { f: 1046.5, d: 0.36, l: 0.14 },
-            { f: 1318.5, d: 0.54, l: 0.32 }
-          ];
-          pulses.forEach((p) => {
-            const osc = sharedAudioCtx.createOscillator();
-            const gain = sharedAudioCtx.createGain();
+          if (type === 'tick') {
+            var osc = sharedAudioCtx.createOscillator();
+            var gain = sharedAudioCtx.createGain();
             osc.type = 'triangle';
-            osc.frequency.setValueAtTime(p.f, now + p.d);
-            gain.gain.setValueAtTime(0.55, now + p.d);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + p.d + p.l);
+            osc.frequency.setValueAtTime(880, now);
+            gain.gain.setValueAtTime(0.35, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
             osc.connect(gain);
             gain.connect(sharedAudioCtx.destination);
-            osc.start(now + p.d);
-            osc.stop(now + p.d + p.l + 0.02);
+            osc.start(now);
+            osc.stop(now + 0.12);
+          } else {
+            var pulses = [
+              { f: 1046.5, d: 0.0, l: 0.14 },
+              { f: 1046.5, d: 0.18, l: 0.14 },
+              { f: 1046.5, d: 0.36, l: 0.14 },
+              { f: 1318.5, d: 0.54, l: 0.32 }
+            ];
+            pulses.forEach(function (p) {
+              var o = sharedAudioCtx.createOscillator();
+              var g = sharedAudioCtx.createGain();
+              o.type = 'triangle';
+              o.frequency.setValueAtTime(p.f, now + p.d);
+              g.gain.setValueAtTime(0.55, now + p.d);
+              g.gain.exponentialRampToValueAtTime(0.001, now + p.d + p.l);
+              o.connect(g);
+              g.connect(sharedAudioCtx.destination);
+              o.start(now + p.d);
+              o.stop(now + p.d + p.l + 0.02);
+            });
+          }
+        } catch (e) {}
+      }
+
+      // ==========================================
+      // 2. BASE DE DATOS DE EJERCICIOS
+      // ==========================================
+      var BASE_EXERCISE_DATABASE = [
+        // Pliometría y Carrera
+        { id: 'plyo_1', name: 'Toques Rápidos al Escalón (Soccer Taps)', category: 'Pliometría y Carrera', equipment: 'Escalón / Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
+        { id: 'plyo_2', name: 'Pasos Rápidos Dentro-Fuera con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas', isTimed: true, defaultDuration: 30, isUnilateral: false },
+        { id: 'plyo_3', name: 'Saltos Dentro-Fuera desde Escalón con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas / Escalón', isTimed: true, defaultDuration: 30, isUnilateral: false },
+        { id: 'plyo_4', name: 'Saltos Laterales Cruzados a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
+        { id: 'plyo_5', name: 'Saltos hacia Delante a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
+        { id: 'plyo_6', name: 'Saltos Laterales con 2 Piernas', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
+        { id: 'plyo_7', name: 'Saltos en 3 Direcciones a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
+        { id: 'plyo_8', name: 'Saltos Alternos a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
+        { id: 'plyo_9', name: 'Escaladores', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
+        { id: 'plyo_10', name: 'Salto al Cajón con Bajada Controlada', category: 'Pliometría y Carrera', equipment: 'Banco / Cajón', isTimed: false, isUnilateral: false },
+
+        // Fuerza Inferior
+        { id: 'low_1', name: 'Sentadilla con Peso Corporal (Controlada)', category: 'Fuerza Inferior', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
+        { id: 'low_2', name: 'Elevación Lateral de Pierna Tumbado', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Banda', isTimed: false, isUnilateral: true },
+        { id: 'low_3', name: 'Sentadilla Búlgara / Split Squat', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
+        { id: 'low_4', name: 'Peso Muerto Rumano a una pierna', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: true },
+        { id: 'low_5', name: 'Elevación de Gemelos (2 Piernas)', category: 'Fuerza Inferior', equipment: 'Mancuernas / Peso Corporal', isTimed: false, isUnilateral: false },
+        { id: 'low_6', name: 'Marcha de Psoas de pie (Miniband)', category: 'Fuerza Inferior', equipment: 'Miniband en los pies', isTimed: false, isUnilateral: true },
+        { id: 'low_7', name: 'Puente de Glúteo en suelo', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Esterilla', isTimed: false, isUnilateral: false },
+        { id: 'low_8', name: 'Peso Muerto Rumano con Mancuernas (Bilateral)', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
+        { id: 'low_9', name: 'Puente de Glúteo con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband / Esterilla', isTimed: false, isUnilateral: false },
+        { id: 'low_10', name: 'Monster Walks (Miniband en tobillos)', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: false },
+        { id: 'low_11', name: 'Elevación de Gemelos a una pierna', category: 'Fuerza Inferior', equipment: 'Escalón / Banco', isTimed: false, isUnilateral: true },
+        { id: 'low_12', name: 'Sentadilla Isométrica en Pared (Wall Sit)', category: 'Fuerza Inferior', equipment: 'Pared / Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
+        { id: 'low_13', name: 'Plancha Copenhagen (Rodilla en banco)', category: 'Fuerza Inferior', equipment: 'Banco', isTimed: true, defaultDuration: 25, isUnilateral: true },
+
+        // Fuerza Superior
+        { id: 'upp_1', name: 'Dominadas Pronas', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
+        { id: 'upp_2', name: 'Dominadas Supinas', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
+        { id: 'upp_3', name: 'Flexiones de Pecho', category: 'Fuerza Superior', equipment: 'Peso Corporal / Lastre', isTimed: false, isUnilateral: false },
+        { id: 'upp_4', name: 'Press de Banca con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas / Banco', isTimed: false, isUnilateral: false },
+        { id: 'upp_9', name: 'Press Militar con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
+        { id: 'upp_5', name: 'Remo Sentado en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
+        { id: 'upp_6', name: 'Elevaciones Laterales en Polea Baja (1 mano)', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
+        { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
+        { id: 'upp_8', name: 'Jalón de Tríceps con cuerda (Polea Alta)', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
+
+        // Core y Estabilidad
+        { id: 'core_1', name: 'Core — Dead Bugs', category: 'Core y Estabilidad', equipment: 'Esterilla / Peso Corporal', isTimed: false, isUnilateral: false },
+        { id: 'core_2', name: 'Plancha Abdominal en Banco / Suelo', category: 'Core y Estabilidad', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 40, isUnilateral: false },
+
+        // Movilidad y Recuperación
+        { id: 'mob_1', name: 'Estiramiento Flexor de Cadera Arrodillado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'mob_2', name: 'Rodillo Foam en Cuádriceps (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'mob_3', name: 'Estiramiento Glúteo en 4 (Tumbado)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'mob_4', name: 'Rodillo Foam en Glúteos (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'mob_5', name: 'Estiramiento de Cuádriceps de Pie', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'mob_6', name: 'Estiramiento de Isquiotibiales Cruzado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'mob_7', name: 'Estiramiento de Gemelo en Pared / Escalón', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Pared / Escalón', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'mob_8', name: 'Estiramiento Mariposa (Aductores)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false },
+        { id: 'mob_9', name: 'Rodillo Foam en Aductores (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true }
+      ];
+
+      var CATEGORIES = [
+        'Todas',
+        'Fuerza Inferior',
+        'Fuerza Superior',
+        'Core y Estabilidad',
+        'Pliometría y Carrera',
+        'Movilidad y Recuperación (Rodillo/Estiramientos)'
+      ];
+
+      var TIME_PRESETS = [20, 25, 30, 45, 60];
+
+      var REST_OPTIONS = [
+        { value: 15, label: '15s' },
+        { value: 20, label: '20s' },
+        { value: 30, label: '30s' },
+        { value: 45, label: '45s' },
+        { value: 60, label: '1m' },
+        { value: 75, label: '1m 15s' },
+        { value: 90, label: '1m 30s' },
+        { value: 120, label: '2m' },
+        { value: 150, label: '2m 30s' },
+        { value: 180, label: '3m' }
+      ];
+
+      var STORAGE_KEYS = {
+        ROUTINES: 'pulselift_routines_v2',
+        HISTORY: 'pulselift_history_v2',
+        ACTIVE_WORKOUT: 'pulselift_active_workout_v2',
+        DEFAULT_REST: 'pulselift_default_rest_v2',
+        CUSTOM_EXERCISES: 'pulselift_custom_exercises_v1',
+        MIGRATED_V33: 'pulselift_migrated_v33'
+      };
+
+      // NUEVAS RUTINAS FULL BODY A Y B
+      var DEFAULT_ROUTINES = [
+        {
+          id: 'rutina_full_body_a',
+          name: 'Rutina Full Body A',
+          subtitle: '',
+          exerciseConfigs: [
+            { exerciseId: 'upp_1', targetSets: 2, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 120, note: '2 x Max' },
+            { exerciseId: 'upp_2', targetSets: 2, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 120, note: '2 x Max' },
+            { exerciseId: 'upp_4', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 120, note: '3 x 8-10' },
+            { exerciseId: 'upp_6', targetSets: 3, defaultReps: 12, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 75, note: '3 x 12-15 por lado' },
+            { exerciseId: 'low_12', targetSets: 3, defaultReps: 30, isUnilateral: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, restSeconds: 60, note: '3 x 30-45s (Con alta del fisio)' },
+            { exerciseId: 'low_8', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 90, note: '3 x 10' },
+            { exerciseId: 'low_13', targetSets: 3, defaultReps: 25, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '3 x 20-30s por lado (Rodilla en banco)' },
+            { exerciseId: 'low_6', targetSets: 3, defaultReps: 12, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 x 12 por pierna' },
+            { exerciseId: 'low_11', targetSets: 3, defaultReps: 15, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 45, note: '3 x 15 por pierna' }
+          ],
+          createdAt: new Date().toISOString()
+        },
+        {
+          id: 'rutina_full_body_b',
+          name: 'Rutina Full Body B',
+          subtitle: '',
+          exerciseConfigs: [
+            { exerciseId: 'upp_9', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 120, note: '3 x 8-10' },
+            { exerciseId: 'upp_5', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 120, note: '3 x 10-12' },
+            { exerciseId: 'upp_7', targetSets: 3, defaultReps: 12, isUnilateral: false, isSupersetWithNext: true, isTimed: false, targetSeconds: 30, restSeconds: 0, note: '3 x 12' },
+            { exerciseId: 'upp_8', targetSets: 3, defaultReps: 12, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 90, note: '3 x 12' },
+            { exerciseId: 'low_4', targetSets: 3, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 90, note: '3 x 10 por pierna' },
+            { exerciseId: 'low_7', targetSets: 3, defaultReps: 15, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 x 15-20 (Sin miniband)' },
+            { exerciseId: 'low_10', targetSets: 3, defaultReps: 15, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 x 15 pasos por lado' },
+            { exerciseId: 'core_1', targetSets: 3, defaultReps: 12, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 x 12 por lado' }
+          ],
+          createdAt: new Date().toISOString()
+        }
+      ];
+
+      // ==========================================
+      // 3. UTILIDADES DE FORMATO Y SEMANAS (LUNES A DOMINGO)
+      // ==========================================
+      function formatRestShort(seconds) {
+        var s = Number(seconds) || 0;
+        if (s <= 0) return '0s';
+        var mins = Math.floor(s / 60);
+        var rem = s % 60;
+        if (mins === 0) return rem + 's';
+        if (rem === 0) return mins + 'm';
+        return mins + 'm' + String(rem).padStart(2, '0') + 's';
+      }
+
+      function getMondayOfWeek(dateInput) {
+        var d = new Date(dateInput);
+        if (isNaN(d.getTime())) return null;
+        d.setHours(0, 0, 0, 0);
+        var day = d.getDay();
+        var diff = day === 0 ? -6 : 1 - day;
+        d.setDate(d.getDate() + diff);
+        return d;
+      }
+
+      function formatLocalYMD(d) {
+        if (!d) return '';
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+
+      function formatShortDayMonth(d) {
+        if (!d) return '';
+        return d.getDate() + '/' + (d.getMonth() + 1);
+      }
+
+      function formatWeekRangeLabel(mondayDate) {
+        var sundayDate = new Date(mondayDate);
+        sundayDate.setDate(sundayDate.getDate() + 6);
+        var opts = { day: 'numeric', month: 'short' };
+        return mondayDate.toLocaleDateString('es-ES', opts) + ' – ' + sundayDate.toLocaleDateString('es-ES', opts);
+      }
+
+      function formatCompactKg(kg) {
+        var val = Math.round(Number(kg) || 0);
+        if (val >= 1000) return (val / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+        return String(val);
+      }
+
+      function formatWeeklyMinutes(totalMinutes) {
+        var mins = Math.round(Number(totalMinutes) || 0);
+        if (mins >= 60) {
+          var hrs = Math.floor(mins / 60);
+          var rem = mins % 60;
+          return rem > 0 ? hrs + 'h ' + rem + 'm' : hrs + 'h';
+        }
+        return mins + ' m';
+      }
+
+      function formatClock(totalSeconds) {
+        var s = Math.max(0, Number(totalSeconds) || 0);
+        var hrs = Math.floor(s / 3600);
+        var mins = Math.floor((s % 3600) / 60);
+        var secs = s % 60;
+        if (hrs > 0) {
+          return String(hrs).padStart(2, '0') + ':' + String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+        }
+        return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+      }
+
+      function formatStravaTime(totalSeconds) {
+        var s = Math.max(0, Number(totalSeconds) || 0);
+        var hrs = Math.floor(s / 3600);
+        var mins = Math.floor((s % 3600) / 60);
+        var secs = s % 60;
+        if (hrs > 0) return hrs + 'h ' + mins + 'm ' + secs + 's';
+        return mins + ' min ' + secs + ' s';
+      }
+
+      function formatDate(isoString) {
+        if (!isoString) return '';
+        var d = new Date(isoString);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleDateString('es-ES', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      }
+
+      function formatTimeOnly(isoString) {
+        if (!isoString) return '';
+        var d = new Date(isoString);
+        if (isNaN(d.getTime())) return '';
+        return d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function getCategoryBadgeStyle(category) {
+        var c = String(category || '');
+        if (c.indexOf('Pliometría') !== -1) return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        if (c.indexOf('Inferior') !== -1) return 'bg-lime-500/15 text-lime-400 border-lime-500/30';
+        if (c.indexOf('Superior') !== -1) return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+        if (c.indexOf('Core') !== -1) return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+        return 'bg-purple-500/15 text-purple-400 border-purple-500/30';
+      }
+
+      function buildSetsForExercise(exId, targetSetsCount, isTimed, isUnilateral, defaultSecs, fallbackReps, getPrevFn) {
+        var setsArray = [];
+        if (isUnilateral) {
+          var globalIdx = 0;
+          for (var p = 1; p <= targetSetsCount; p++) {
+            ['IZQ', 'DER'].forEach(function (side) {
+              var prevSet = getPrevFn(exId, globalIdx);
+              setsArray.push({
+                id: 'set_' + Date.now() + '_' + exId + '_' + globalIdx + '_' + Math.random(),
+                pairNum: p,
+                side: side,
+                weight: isTimed ? '0' : (prevSet ? String(prevSet.weight) : '0'),
+                reps: isTimed
+                  ? (prevSet && prevSet.reps > 0 ? String(prevSet.reps) : String(defaultSecs))
+                  : (prevSet && prevSet.reps > 0 ? String(prevSet.reps) : String(fallbackReps)),
+                completed: false
+              });
+              globalIdx++;
+            });
+          }
+        } else {
+          for (var sIdx = 0; sIdx < targetSetsCount; sIdx++) {
+            var prevSet = getPrevFn(exId, sIdx);
+            setsArray.push({
+              id: 'set_' + Date.now() + '_' + exId + '_' + sIdx + '_' + Math.random(),
+              pairNum: sIdx + 1,
+              side: null,
+              weight: isTimed ? '0' : (prevSet ? String(prevSet.weight) : '0'),
+              reps: isTimed
+                ? (prevSet && prevSet.reps > 0 ? String(prevSet.reps) : String(defaultSecs))
+                : (prevSet && prevSet.reps > 0 ? String(prevSet.reps) : String(fallbackReps)),
+              completed: false
+            });
+          }
+        }
+        return setsArray;
+      }
+
+      // ==========================================
+      // 4. GRÁFICO DE BARRAS SEMANAL
+      // ==========================================
+      function WeeklyBarChart(props) {
+        var data = props.data;
+        var valueKey = props.valueKey;
+        var maxVal = 1;
+        var totalPeriod = 0;
+        for (var i = 0; i < data.length; i++) {
+          if (data[i][valueKey] > maxVal) maxVal = data[i][valueKey];
+          totalPeriod += data[i][valueKey];
+        }
+
+        return h('div', { className: 'bg-zinc-900 border border-zinc-800 rounded-2xl p-3.5 space-y-3 shadow-md' },
+          h('div', { className: 'flex items-start justify-between gap-2' },
+            h('div', null,
+              h('h3', { className: 'font-bold text-xs text-white' }, props.title),
+              h('p', { className: 'text-[10px] text-zinc-400' }, props.subtitle)
+            ),
+            h('div', { className: 'text-right shrink-0' },
+              h('span', { className: 'text-[9px] uppercase text-zinc-500 font-bold block' }, '8 sem.'),
+              h('span', { className: 'text-xs font-black text-zinc-200' }, props.formatValue(totalPeriod) + (props.unitLabel ? ' ' + props.unitLabel : ''))
+            )
+          ),
+          h('div', { className: 'grid grid-cols-8 gap-1.5 items-end pt-3 pb-1 px-0.5 h-36 bg-zinc-950/70 border border-zinc-800/70 rounded-xl' },
+            data.map(function (week, idx) {
+              var val = week[valueKey];
+              var pct = val > 0 ? Math.max(8, Math.round((val / maxVal) * 100)) : 2;
+              var isCurrent = idx === data.length - 1;
+              return h('div', { key: week.key, className: 'flex flex-col items-center justify-end h-full' },
+                h('span', {
+                  className: 'text-[9px] font-bold mb-1 leading-none ' + (val > 0 ? (isCurrent ? 'text-white' : 'text-zinc-300') : 'text-zinc-600')
+                }, val > 0 ? props.formatValue(val) : '0'),
+                h('div', { className: 'w-full flex-1 flex items-end justify-center px-0.5' },
+                  h('div', {
+                    className: 'w-full rounded-t-md transition-all duration-300 ' + (val === 0 ? 'bg-zinc-800/80' : (isCurrent ? props.colorActiveBar : props.colorBar)),
+                    style: { height: pct + '%' },
+                    title: 'Semana ' + week.rangeLabel + ': ' + val + ' ' + props.unitLabel
+                  })
+                ),
+                h('span', {
+                  className: 'text-[8px] mt-1.5 font-semibold tracking-tighter leading-none ' + (isCurrent ? 'text-lime-400 font-black' : 'text-zinc-500')
+                }, isCurrent ? 'Act.' : week.shortLabel)
+              );
+            })
+          )
+        );
+      }
+
+      // ==========================================
+      // 5. APLICACIÓN PRINCIPAL
+      // ==========================================
+      function App() {
+        var _tab = useState('routines');
+        var activeTab = _tab[0], setActiveTab = _tab[1];
+
+        var _customEx = useState(function () {
+          try {
+            var saved = localStorage.getItem(STORAGE_KEYS.CUSTOM_EXERCISES);
+            var parsed = saved ? JSON.parse(saved) : [];
+            return Array.isArray(parsed) ? parsed : [];
+          } catch (e) { return []; }
+        });
+        var customExercises = _customEx[0], setCustomExercises = _customEx[1];
+
+        var allExercises = useMemo(function () {
+          return BASE_EXERCISE_DATABASE.concat(customExercises);
+        }, [customExercises]);
+
+        var getExerciseById = useCallback(function (id) {
+          for (var i = 0; i < allExercises.length; i++) {
+            if (allExercises[i].id === id) return allExercises[i];
+          }
+          return { id: id, name: 'Ejercicio Personalizado', category: 'General', equipment: 'Libre', isTimed: false, isUnilateral: false };
+        }, [allExercises]);
+
+        var normalizeRoutinesList = useCallback(function (list) {
+          if (!Array.isArray(list)) return DEFAULT_ROUTINES;
+          return list.filter(function (r) { return r && typeof r === 'object'; }).map(function (r) {
+            var cfgs = Array.isArray(r.exerciseConfigs) ? r.exerciseConfigs : [];
+            return {
+              id: r.id || ('routine_' + Date.now()),
+              name: r.name || 'Rutina',
+              subtitle: r.subtitle || '',
+              createdAt: r.createdAt || new Date().toISOString(),
+              exerciseConfigs: cfgs.map(function (cfg) {
+                var exInfo = getExerciseById(cfg.exerciseId);
+                return {
+                  exerciseId: cfg.exerciseId,
+                  targetSets: Number(cfg.targetSets) || 2,
+                  defaultReps: Number(cfg.defaultReps) || 10,
+                  isUnilateral: cfg.isUnilateral !== undefined ? Boolean(cfg.isUnilateral) : Boolean(exInfo.isUnilateral),
+                  isSupersetWithNext: Boolean(cfg.isSupersetWithNext),
+                  isTimed: cfg.isTimed !== undefined ? Boolean(cfg.isTimed) : Boolean(exInfo.isTimed),
+                  targetSeconds: Number(cfg.targetSeconds) || exInfo.defaultDuration || 30,
+                  restSeconds: cfg.restSeconds !== undefined ? Number(cfg.restSeconds) : (cfg.isSupersetWithNext ? 0 : 60),
+                  note: cfg.note || ''
+                };
+              })
+            };
+          });
+        }, [getExerciseById]);
+
+        // Migración v3.3: borra rutinas antiguas y carga Full Body A y Full Body B
+        var _routines = useState(function () {
+          try {
+            var migrated = localStorage.getItem(STORAGE_KEYS.MIGRATED_V33);
+            if (!migrated) {
+              localStorage.setItem(STORAGE_KEYS.MIGRATED_V33, 'true');
+              localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(DEFAULT_ROUTINES));
+              return DEFAULT_ROUTINES;
+            }
+            var saved = localStorage.getItem(STORAGE_KEYS.ROUTINES);
+            var parsed = saved ? JSON.parse(saved) : DEFAULT_ROUTINES;
+            return Array.isArray(parsed) ? parsed : DEFAULT_ROUTINES;
+          } catch (e) { return DEFAULT_ROUTINES; }
+        });
+        var routines = _routines[0], setRoutines = _routines[1];
+
+        var _history = useState(function () {
+          try {
+            var s2 = localStorage.getItem(STORAGE_KEYS.HISTORY);
+            var s1 = localStorage.getItem('pulselift_history_v1');
+            var l2 = s2 ? JSON.parse(s2) : [];
+            var l1 = s1 ? JSON.parse(s1) : [];
+            var all = (Array.isArray(l2) ? l2 : []).concat(Array.isArray(l1) ? l1 : []);
+            var map = {};
+            var dedup = [];
+            all.forEach(function (item) {
+              if (item && item.id && !map[item.id]) {
+                map[item.id] = true;
+                dedup.push(item);
+              }
+            });
+            dedup.sort(function (a, b) {
+              return new Date(b.finishedAt || 0).getTime() - new Date(a.finishedAt || 0).getTime();
+            });
+            return dedup;
+          } catch (e) { return []; }
+        });
+        var history = _history[0], setHistory = _history[1];
+
+        var _active = useState(function () {
+          try {
+            var saved = localStorage.getItem(STORAGE_KEYS.ACTIVE_WORKOUT);
+            var parsed = saved ? JSON.parse(saved) : null;
+            return parsed && Array.isArray(parsed.exercises) ? parsed : null;
+          } catch (e) { return null; }
+        });
+        var activeWorkout = _active[0], setActiveWorkout = _active[1];
+
+        var _defRest = useState(function () {
+          try {
+            var saved = localStorage.getItem(STORAGE_KEYS.DEFAULT_REST);
+            return saved ? (Number(saved) || 60) : 60;
+          } catch (e) { return 60; }
+        });
+        var defaultRestSeconds = _defRest[0], setDefaultRestSeconds = _defRest[1];
+
+        var _restTimer = useState({ isRunning: false, totalSeconds: 60, remainingSeconds: 0, endTime: null, exerciseName: '' });
+        var restTimer = _restTimer[0], setRestTimer = _restTimer[1];
+
+        var _exTimer = useState({ isRunning: false, isPaused: false, exerciseIndex: null, setIndex: null, exerciseName: '', totalSeconds: 30, remainingSeconds: 0, endTime: null });
+        var exerciseTimer = _exTimer[0], setExerciseTimer = _exTimer[1];
+
+        var lastTickSecondRef = useRef(null);
+        var wakeLockSentinelRef = useRef(null);
+        var fileInputRef = useRef(null);
+
+        var _wake = useState(false);
+        var wakeLockActive = _wake[0], setWakeLockActive = _wake[1];
+
+        var _watch = useState(null);
+        var watchModal = _watch[0], setWatchModal = _watch[1];
+
+        var _creating = useState(false);
+        var isCreatingRoutine = _creating[0], setIsCreatingRoutine = _creating[1];
+
+        var _editId = useState(null);
+        var editingRoutineId = _editId[0], setEditingRoutineId = _editId[1];
+
+        var _rName = useState('');
+        var newRoutineName = _rName[0], setNewRoutineName = _rName[1];
+
+        var _rSub = useState('');
+        var newRoutineSubtitle = _rSub[0], setNewRoutineSubtitle = _rSub[1];
+
+        var _rCfgs = useState([]);
+        var routineConfigs = _rCfgs[0], setRoutineConfigs = _rCfgs[1];
+
+        var _cat = useState('Todas');
+        var categoryFilter = _cat[0], setCategoryFilter = _cat[1];
+
+        var _query = useState('');
+        var searchQuery = _query[0], setSearchQuery = _query[1];
+
+        var _addModal = useState(false);
+        var showAddExerciseModal = _addModal[0], setShowAddExerciseModal = _addModal[1];
+
+        var _newExModal = useState(false);
+        var showNewExerciseModal = _newExModal[0], setShowNewExerciseModal = _newExModal[1];
+
+        var _cName = useState('');
+        var customExName = _cName[0], setCustomExName = _cName[1];
+
+        var _cCat = useState('Fuerza Inferior');
+        var customExCategory = _cCat[0], setCustomExCategory = _cCat[1];
+
+        var _cEq = useState('Mancuernas / Banda');
+        var customExEquipment = _cEq[0], setCustomExEquipment = _cEq[1];
+
+        var _cUni = useState(false);
+        var customExUnilateral = _cUni[0], setCustomExUnilateral = _cUni[1];
+
+        var _cTim = useState(false);
+        var customExTimed = _cTim[0], setCustomExTimed = _cTim[1];
+
+        var _elapsed = useState(0);
+        var elapsedSeconds = _elapsed[0], setElapsedSeconds = _elapsed[1];
+
+        var _toast = useState(null);
+        var toastMsg = _toast[0], setToastMsg = _toast[1];
+
+        var showToast = useCallback(function (text) {
+          setToastMsg(text);
+          setTimeout(function () { setToastMsg(null); }, 3200);
+        }, []);
+
+        // ==========================================
+        // 6. ANALÍTICA SEMANAL (LUNES A DOMINGO)
+        // ==========================================
+        var weeklyAnalytics = useMemo(function () {
+          var currentMonday = getMondayOfWeek(new Date());
+          var weeksList = [];
+          var weekMap = {};
+
+          for (var i = 7; i >= 0; i--) {
+            var mon = new Date(currentMonday);
+            mon.setDate(mon.getDate() - i * 7);
+            var key = formatLocalYMD(mon);
+            var entry = {
+              key: key,
+              monday: mon,
+              shortLabel: formatShortDayMonth(mon),
+              rangeLabel: formatWeekRangeLabel(mon),
+              sessions: 0,
+              volumeKg: 0,
+              durationSeconds: 0,
+              minutes: 0
+            };
+            weeksList.push(entry);
+            weekMap[key] = entry;
+          }
+
+          var currentWeekKey = formatLocalYMD(currentMonday);
+          var curSessions = 0;
+          var curVolume = 0;
+          var curSeconds = 0;
+
+          (Array.isArray(history) ? history : []).forEach(function (session) {
+            if (!session) return;
+            var refDate = session.finishedAt || session.startedAt;
+            if (!refDate) return;
+            var mon = getMondayOfWeek(refDate);
+            if (!mon) return;
+            var key = formatLocalYMD(mon);
+            var vol = Number(session.totalVolume) || 0;
+            var secs = Number(session.durationSeconds) || 0;
+
+            if (key === currentWeekKey) {
+              curSessions += 1;
+              curVolume += vol;
+              curSeconds += secs;
+            }
+            if (weekMap[key]) {
+              weekMap[key].sessions += 1;
+              weekMap[key].volumeKg += vol;
+              weekMap[key].durationSeconds += secs;
+            }
+          });
+
+          weeksList.forEach(function (w) {
+            w.volumeKg = Math.round(w.volumeKg);
+            w.minutes = Math.round(w.durationSeconds / 60);
+          });
+
+          return {
+            currentWeek: {
+              rangeLabel: formatWeekRangeLabel(currentMonday),
+              sessions: curSessions,
+              volumeKg: Math.round(curVolume),
+              minutes: Math.round(curSeconds / 60)
+            },
+            last8Weeks: weeksList
+          };
+        }, [history]);
+
+        // ==========================================
+        // 7. WAKE LOCK (IPHONE)
+        // ==========================================
+        var requestWakeLock = useCallback(function (silent) {
+          if (!('wakeLock' in navigator)) return;
+          try {
+            var doReq = function () {
+              navigator.wakeLock.request('screen').then(function (sentinel) {
+                wakeLockSentinelRef.current = sentinel;
+                setWakeLockActive(true);
+                sentinel.addEventListener('release', function () { setWakeLockActive(false); });
+                if (!silent) showToast('☀️ Pantalla activa: el iPhone no se apagará');
+              }).catch(function () { setWakeLockActive(false); });
+            };
+            if (wakeLockSentinelRef.current) {
+              wakeLockSentinelRef.current.release().then(doReq).catch(doReq);
+            } else {
+              doReq();
+            }
+          } catch (e) { setWakeLockActive(false); }
+        }, [showToast]);
+
+        var releaseWakeLock = useCallback(function () {
+          try {
+            if (wakeLockSentinelRef.current) {
+              wakeLockSentinelRef.current.release().catch(function () {});
+              wakeLockSentinelRef.current = null;
+            }
+            setWakeLockActive(false);
+            showToast('Auto-bloqueo restaurado');
+          } catch (e) { setWakeLockActive(false); }
+        }, [showToast]);
+
+        useEffect(function () {
+          if (activeWorkout) {
+            requestWakeLock(true);
+          } else if (wakeLockSentinelRef.current) {
+            wakeLockSentinelRef.current.release().catch(function () {});
+            wakeLockSentinelRef.current = null;
+            setWakeLockActive(false);
+          }
+          function onVis() {
+            if (document.visibilityState === 'visible' && activeWorkout) requestWakeLock(true);
+          }
+          document.addEventListener('visibilitychange', onVis);
+          return function () { document.removeEventListener('visibilitychange', onVis); };
+        }, [activeWorkout, requestWakeLock]);
+
+        // ==========================================
+        // 8. TEMPORIZADORES
+        // ==========================================
+        var startRestTimer = useCallback(function (secondsToRun, exerciseName) {
+          var secs = Number(secondsToRun);
+          if (secs <= 0) return;
+          startAudioKeepAlive();
+          lastTickSecondRef.current = null;
+          setRestTimer({
+            isRunning: true,
+            totalSeconds: secs,
+            remainingSeconds: secs,
+            endTime: Date.now() + secs * 1000,
+            exerciseName: exerciseName || ''
+          });
+        }, []);
+
+        function adjustRestTimer(deltaSeconds) {
+          startAudioKeepAlive();
+          setRestTimer(function (prev) {
+            if (!prev.isRunning) return prev;
+            var newRem = Math.max(0, prev.remainingSeconds + deltaSeconds);
+            return {
+              isRunning: true,
+              totalSeconds: Math.max(prev.totalSeconds, newRem),
+              remainingSeconds: newRem,
+              endTime: Date.now() + newRem * 1000,
+              exerciseName: prev.exerciseName
+            };
           });
         }
-      } catch (e) {}
-    };
 
-    // ==========================================
-    // 2. BASE DE DATOS DE EJERCICIOS
-    // ==========================================
-    const BASE_EXERCISE_DATABASE = [
-      // Pliometría y Carrera
-      { id: 'plyo_1', name: 'Toques Rápidos al Escalón (Soccer Taps)', category: 'Pliometría y Carrera', equipment: 'Escalón / Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
-      { id: 'plyo_2', name: 'Pasos Rápidos Dentro-Fuera con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas', isTimed: true, defaultDuration: 30, isUnilateral: false },
-      { id: 'plyo_3', name: 'Saltos Dentro-Fuera desde Escalón con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas / Escalón', isTimed: true, defaultDuration: 30, isUnilateral: false },
-      { id: 'plyo_4', name: 'Saltos Laterales Cruzados a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
-      { id: 'plyo_5', name: 'Saltos hacia Delante a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
-      { id: 'plyo_6', name: 'Saltos Laterales con 2 Piernas', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
-      { id: 'plyo_7', name: 'Saltos en 3 Direcciones a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
-      { id: 'plyo_8', name: 'Saltos Alternos a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
-      { id: 'plyo_9', name: 'Escaladores', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
-      { id: 'plyo_10', name: 'Salto al Cajón con Bajada Controlada', category: 'Pliometría y Carrera', equipment: 'Banco / Cajón', isTimed: false, isUnilateral: false },
+        var stopRestTimer = useCallback(function () {
+          setRestTimer({ isRunning: false, totalSeconds: defaultRestSeconds, remainingSeconds: 0, endTime: null, exerciseName: '' });
+        }, [defaultRestSeconds]);
 
-      // Fuerza Inferior y Estabilidad Pélvica
-      { id: 'low_1', name: 'Sentadilla con Peso Corporal (Controlada)', category: 'Fuerza Inferior', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
-      { id: 'low_2', name: 'Elevación Lateral de Pierna Tumbado', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Banda', isTimed: false, isUnilateral: true },
-      { id: 'low_3', name: 'Sentadilla Búlgara / Split Squat', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Mancuernas', isTimed: false, isUnilateral: true },
-      { id: 'low_4', name: 'Peso Muerto Rumano a una pierna', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: true },
-      { id: 'low_5', name: 'Elevación de Gemelos (2 Piernas)', category: 'Fuerza Inferior', equipment: 'Mancuernas / Peso Corporal', isTimed: false, isUnilateral: false },
-      { id: 'low_6', name: 'Marcha de Psoas de pie (Miniband)', category: 'Fuerza Inferior', equipment: 'Miniband en los pies', isTimed: false, isUnilateral: true },
-      { id: 'low_7', name: 'Puente de Glúteo en suelo', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Esterilla', isTimed: false, isUnilateral: false },
-      { id: 'low_8', name: 'Peso Muerto Rumano con Mancuernas (Bilateral)', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
-      { id: 'low_9', name: 'Puente de Glúteo con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband / Esterilla', isTimed: false, isUnilateral: false },
-      { id: 'low_10', name: 'Monster Walks (Miniband en tobillos)', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: false },
-      { id: 'low_11', name: 'Elevación de Gemelos a una pierna', category: 'Fuerza Inferior', equipment: 'Escalón / Banco', isTimed: false, isUnilateral: true },
-      { id: 'low_12', name: 'Sentadilla Isométrica en Pared (Wall Sit)', category: 'Fuerza Inferior', equipment: 'Pared / Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
-      { id: 'low_13', name: 'Plancha Copenhagen (Rodilla en banco)', category: 'Fuerza Inferior', equipment: 'Banco', isTimed: true, defaultDuration: 25, isUnilateral: true },
-
-      // Fuerza Superior
-      { id: 'upp_1', name: 'Dominadas Pronas', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
-      { id: 'upp_2', name: 'Dominadas Supinas', category: 'Fuerza Superior', equipment: 'Barra de Dominadas', isTimed: false, isUnilateral: false },
-      { id: 'upp_3', name: 'Flexiones de Pecho', category: 'Fuerza Superior', equipment: 'Peso Corporal / Lastre', isTimed: false, isUnilateral: false },
-      { id: 'upp_4', name: 'Press de Banca con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas / Banco', isTimed: false, isUnilateral: false },
-      { id: 'upp_9', name: 'Press Militar con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
-      { id: 'upp_5', name: 'Remo Sentado en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
-      { id: 'upp_6', name: 'Elevaciones Laterales en Polea Baja (1 mano)', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
-      { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
-      { id: 'upp_8', name: 'Jalón de Tríceps con cuerda (Polea Alta)', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
-
-      // Core y Estabilidad
-      { id: 'core_1', name: 'Core — Dead Bugs', category: 'Core y Estabilidad', equipment: 'Esterilla / Peso Corporal', isTimed: false, isUnilateral: false },
-      { id: 'core_2', name: 'Plancha Abdominal en Banco / Suelo', category: 'Core y Estabilidad', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 40, isUnilateral: false },
-
-      // Movilidad y Recuperación
-      { id: 'mob_1', name: 'Estiramiento Flexor de Cadera Arrodillado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
-      { id: 'mob_2', name: 'Rodillo Foam en Cuádriceps (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
-      { id: 'mob_3', name: 'Estiramiento Glúteo en 4 (Tumbado)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
-      { id: 'mob_4', name: 'Rodillo Foam en Glúteos (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
-      { id: 'mob_5', name: 'Estiramiento de Cuádriceps de Pie', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
-      { id: 'mob_6', name: 'Estiramiento de Isquiotibiales Cruzado', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
-      { id: 'mob_7', name: 'Estiramiento de Gemelo en Pared / Escalón', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Pared / Escalón', isTimed: true, defaultDuration: 30, isUnilateral: true },
-      { id: 'mob_8', name: 'Estiramiento Mariposa (Aductores)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false },
-      { id: 'mob_9', name: 'Rodillo Foam en Aductores (Pases lentos)', category: 'Movilidad y Recuperación (Rodillo/Estiramientos)', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true }
-    ];
-
-    const CATEGORIES = [
-      'Todas',
-      'Fuerza Inferior',
-      'Fuerza Superior',
-      'Core y Estabilidad',
-      'Pliometría y Carrera',
-      'Movilidad y Recuperación (Rodillo/Estiramientos)'
-    ];
-
-    const TIME_PRESETS = [20, 25, 30, 45, 60];
-
-    const REST_OPTIONS = [
-      { value: 15, label: '15s' },
-      { value: 20, label: '20s' },
-      { value: 30, label: '30s' },
-      { value: 45, label: '45s' },
-      { value: 60, label: '1m' },
-      { value: 75, label: '1m 15s' },
-      { value: 90, label: '1m 30s' },
-      { value: 120, label: '2m' },
-      { value: 150, label: '2m 30s' },
-      { value: 180, label: '3m' }
-    ];
-
-    const STORAGE_KEYS = {
-      ROUTINES: 'pulselift_routines_v2',
-      HISTORY: 'pulselift_history_v2',
-      ACTIVE_WORKOUT: 'pulselift_active_workout_v2',
-      DEFAULT_REST: 'pulselift_default_rest_v2',
-      CUSTOM_EXERCISES: 'pulselift_custom_exercises_v1',
-      MIGRATED_V32: 'pulselift_migrated_v32'
-    };
-
-    // NUEVAS RUTINAS FULL BODY A Y B
-    const DEFAULT_ROUTINES = [
-      {
-        id: 'rutina_full_body_a',
-        name: 'Rutina Full Body A',
-        subtitle: '',
-        exerciseConfigs: [
-          {
-            exerciseId: 'upp_1',
-            targetSets: 2,
-            defaultReps: 10,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 120,
-            note: '2 x Max'
-          },
-          {
-            exerciseId: 'upp_2',
-            targetSets: 2,
-            defaultReps: 10,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 120,
-            note: '2 x Max'
-          },
-          {
-            exerciseId: 'upp_4',
-            targetSets: 3,
-            defaultReps: 10,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 120,
-            note: '3 x 8-10'
-          },
-          {
-            exerciseId: 'upp_6',
-            targetSets: 3,
-            defaultReps: 12,
-            isUnilateral: true,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 75,
-            note: '3 x 12-15 por lado'
-          },
-          {
-            exerciseId: 'low_12',
-            targetSets: 3,
-            defaultReps: 30,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: true,
-            targetSeconds: 30,
-            restSeconds: 60,
-            note: '3 x 30-45s (Con alta del fisio)'
-          },
-          {
-            exerciseId: 'low_8',
-            targetSets: 3,
-            defaultReps: 10,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 90,
-            note: '3 x 10'
-          },
-          {
-            exerciseId: 'low_13',
-            targetSets: 3,
-            defaultReps: 25,
-            isUnilateral: true,
-            isSupersetWithNext: false,
-            isTimed: true,
-            targetSeconds: 25,
-            restSeconds: 60,
-            note: '3 x 20-30s por lado (Rodilla en banco)'
-          },
-          {
-            exerciseId: 'low_6',
-            targetSets: 3,
-            defaultReps: 12,
-            isUnilateral: true,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 60,
-            note: '3 x 12 por pierna'
-          },
-          {
-            exerciseId: 'low_11',
-            targetSets: 3,
-            defaultReps: 15,
-            isUnilateral: true,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 45,
-            note: '3 x 15 por pierna'
+        useEffect(function () {
+          if (!restTimer.isRunning || !restTimer.endTime) return;
+          function tick() {
+            var remSecs = Math.ceil((restTimer.endTime - Date.now()) / 1000);
+            if (remSecs <= 3 && remSecs >= 1 && lastTickSecondRef.current !== remSecs) {
+              lastTickSecondRef.current = remSecs;
+              triggerSoundAlert('tick');
+            }
+            if (remSecs <= 0) {
+              triggerSoundAlert('alarm');
+              stopRestTimer();
+              showToast('🔔 ¡Listo! A por la siguiente serie');
+            } else {
+              setRestTimer(function (prev) {
+                return Object.assign({}, prev, { remainingSeconds: remSecs });
+              });
+            }
           }
-        ],
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'rutina_full_body_b',
-        name: 'Rutina Full Body B',
-        subtitle: '',
-        exerciseConfigs: [
-          {
-            exerciseId: 'upp_9',
-            targetSets: 3,
-            defaultReps: 10,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 120,
-            note: '3 x 8-10'
-          },
-          {
-            exerciseId: 'upp_5',
-            targetSets: 3,
-            defaultReps: 10,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 120,
-            note: '3 x 10-12'
-          },
-          {
-            exerciseId: 'upp_7',
-            targetSets: 3,
-            defaultReps: 12,
-            isUnilateral: false,
-            isSupersetWithNext: true,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 0,
-            note: '3 x 12'
-          },
-          {
-            exerciseId: 'upp_8',
-            targetSets: 3,
-            defaultReps: 12,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 90,
-            note: '3 x 12'
-          },
-          {
-            exerciseId: 'low_4',
-            targetSets: 3,
-            defaultReps: 10,
-            isUnilateral: true,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 90,
-            note: '3 x 10 por pierna'
-          },
-          {
-            exerciseId: 'low_7',
-            targetSets: 3,
-            defaultReps: 15,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 60,
-            note: '3 x 15-20 (Sin miniband)'
-          },
-          {
-            exerciseId: 'low_10',
-            targetSets: 3,
-            defaultReps: 15,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 60,
-            note: '3 x 15 pasos por lado'
-          },
-          {
-            exerciseId: 'core_1',
-            targetSets: 3,
-            defaultReps: 12,
-            isUnilateral: false,
-            isSupersetWithNext: false,
-            isTimed: false,
-            targetSeconds: 30,
-            restSeconds: 60,
-            note: '3 x 12 por lado'
-          }
-        ],
-        createdAt: new Date().toISOString()
-      }
-    ];
+          tick();
+          var iv = setInterval(tick, 200);
+          return function () { clearInterval(iv); };
+        }, [restTimer.isRunning, restTimer.endTime, stopRestTimer, showToast]);
 
-    // ==========================================
-    // 3. UTILIDADES DE FORMATO Y SEMANAS (LUNES A DOMINGO)
-    // ==========================================
-    const formatRestShort = (seconds) => {
-      const s = Number(seconds) || 0;
-      if (s <= 0) return '0s';
-      const mins = Math.floor(s / 60);
-      const rem = s % 60;
-      if (mins === 0) return `${rem}s`;
-      if (rem === 0) return `${mins}m`;
-      return `${mins}m${String(rem).padStart(2, '0')}s`;
-    };
+        var stopExerciseTimer = useCallback(function () {
+          setExerciseTimer({ isRunning: false, isPaused: false, exerciseIndex: null, setIndex: null, exerciseName: '', totalSeconds: 30, remainingSeconds: 0, endTime: null });
+        }, []);
 
-    const getMondayOfWeek = (dateInput) => {
-      const d = new Date(dateInput);
-      if (isNaN(d.getTime())) return null;
-      d.setHours(0, 0, 0, 0);
-      const day = d.getDay();
-      const diff = day === 0 ? -6 : 1 - day;
-      d.setDate(d.getDate() + diff);
-      return d;
-    };
+        function startExerciseCountdown(exerciseIndex, setIndex) {
+          startAudioKeepAlive();
+          if (!activeWorkout) return;
+          var exItem = activeWorkout.exercises[exerciseIndex];
+          var setObj = exItem && exItem.sets ? exItem.sets[setIndex] : null;
+          if (!exItem || !setObj) return;
+          setRestTimer(function (prev) { return Object.assign({}, prev, { isRunning: false, endTime: null }); });
+          lastTickSecondRef.current = null;
+          var exInfo = getExerciseById(exItem.exerciseId);
+          var durationSecs = Math.max(5, parseInt(setObj.reps, 10) || exInfo.defaultDuration || 30);
+          var sideLabel = setObj.side ? (setObj.pairNum + ' ' + setObj.side) : ('S' + (setIndex + 1));
+          setExerciseTimer({
+            isRunning: true,
+            isPaused: false,
+            exerciseIndex: exerciseIndex,
+            setIndex: setIndex,
+            exerciseName: exInfo.name + ' (' + sideLabel + ')',
+            totalSeconds: durationSecs,
+            remainingSeconds: durationSecs,
+            endTime: Date.now() + durationSecs * 1000
+          });
+        }
 
-    const formatLocalYMD = (d) => {
-      if (!d) return '';
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${day}`;
-    };
-
-    const formatShortDayMonth = (d) => {
-      if (!d) return '';
-      return `${d.getDate()}/${d.getMonth() + 1}`;
-    };
-
-    const formatWeekRangeLabel = (mondayDate) => {
-      const sundayDate = new Date(mondayDate);
-      sundayDate.setDate(sundayDate.getDate() + 6);
-      const opts = { day: 'numeric', month: 'short' };
-      return `${mondayDate.toLocaleDateString('es-ES', opts)} – ${sundayDate.toLocaleDateString('es-ES', opts)}`;
-    };
-
-    const formatCompactKg = (kg) => {
-      const val = Math.round(Number(kg) || 0);
-      if (val >= 1000) {
-        return (val / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-      }
-      return String(val);
-    };
-
-    const formatWeeklyMinutes = (totalMinutes) => {
-      const mins = Math.round(Number(totalMinutes) || 0);
-      if (mins >= 60) {
-        const h = Math.floor(mins / 60);
-        const m = mins % 60;
-        return m > 0 ? `${h}h ${m}m` : `${h}h`;
-      }
-      return `${mins} m`;
-    };
-
-    const formatClock = (totalSeconds) => {
-      const s = Math.max(0, Number(totalSeconds) || 0);
-      const hrs = Math.floor(s / 3600);
-      const mins = Math.floor((s % 3600) / 60);
-      const secs = s % 60;
-      if (hrs > 0) {
-        return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-      }
-      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    };
-
-    const formatStravaTime = (totalSeconds) => {
-      const s = Math.max(0, Number(totalSeconds) || 0);
-      const hrs = Math.floor(s / 3600);
-      const mins = Math.floor((s % 3600) / 60);
-      const secs = s % 60;
-      if (hrs > 0) {
-        return `${hrs}h ${mins}m ${secs}s`;
-      }
-      return `${mins} min ${secs} s`;
-    };
-
-    const formatDate = (isoString) => {
-      if (!isoString) return '';
-      const d = new Date(isoString);
-      if (isNaN(d.getTime())) return '';
-      return d.toLocaleDateString('es-ES', {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    };
-
-    const formatTimeOnly = (isoString) => {
-      if (!isoString) return '';
-      const d = new Date(isoString);
-      if (isNaN(d.getTime())) return '';
-      return d.toLocaleTimeString('es-ES', {
-        hour: '2-digit',
-        minute: '2-digit
+        function pauseOr
