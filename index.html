@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v3.7</title>
+  <title>PulseLift v3.8</title>
   <style>
     :root{--bg:#09090b;--card:#18181b;--border:#27272a;--text:#f4f4f5;--muted:#a1a1aa;--dim:#71717a;--lime:#a4ff00;--sky:#38bdf8;--orange:#fb923c;--amber:#fcd34d;--red:#f87171}
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -127,7 +127,7 @@
   <div id="app" class="app-shell">
     <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
       <div style="width:44px;height:44px;border-radius:12px;background:#a4ff00;color:#09090b;font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center;margin-bottom:12px">P</div>
-      <div style="font-weight:800;font-size:15px;color:#fff">Iniciando PulseLift v3.7...</div>
+      <div style="font-weight:800;font-size:15px;color:#fff">Iniciando PulseLift v3.8...</div>
       <div id="diag-box" style="margin-top:14px;font-size:12px;color:#fca5a5;max-width:320px;word-break:break-word"></div>
     </div>
   </div>
@@ -202,60 +202,39 @@
         } catch (e) {}
       }
 
-      // 2. BASE DE DATOS DE EJERCICIOS Y RUTINAS A / B
+      // 2. BASE DE DATOS DE EJERCICIOS (SOLO LOS DE LAS RUTINAS + BIRD-DOG Y PUENTE DE GLÚTEO MONOPODAL)
       var BASE_EX = [
-        { id: 'plyo_1', name: 'Toques Rápidos al Escalón (Soccer Taps)', category: 'Pliometría y Carrera', equipment: 'Escalón', isTimed: true, defaultDuration: 30, isUnilateral: false },
-        { id: 'plyo_2', name: 'Pasos Rápidos Dentro-Fuera con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas', isTimed: true, defaultDuration: 30, isUnilateral: false },
-        { id: 'plyo_3', name: 'Saltos Dentro-Fuera desde Escalón con Banda', category: 'Pliometría y Carrera', equipment: 'Bandas / Escalón', isTimed: true, defaultDuration: 30, isUnilateral: false },
-        { id: 'plyo_4', name: 'Saltos Laterales Cruzados a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
-        { id: 'plyo_5', name: 'Saltos hacia Delante a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
-        { id: 'plyo_6', name: 'Saltos Laterales con 2 Piernas', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
-        { id: 'plyo_7', name: 'Saltos en 3 Direcciones a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: true },
-        { id: 'plyo_8', name: 'Saltos Alternos a 1 Pierna', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
-        { id: 'plyo_9', name: 'Escaladores', category: 'Pliometría y Carrera', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: false },
-        { id: 'plyo_10', name: 'Salto al Cajón con Bajada Controlada', category: 'Pliometría y Carrera', equipment: 'Banco / Cajón', isTimed: false, isUnilateral: false },
-        { id: 'low_1', name: 'Sentadilla con Peso Corporal (Controlada)', category: 'Fuerza Inferior', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
-        { id: 'low_2', name: 'Elevación Lateral de Pierna Tumbado', category: 'Fuerza Inferior', equipment: 'Peso Corporal / Banda', isTimed: false, isUnilateral: true },
-        { id: 'low_3', name: 'Sentadilla Búlgara / Split Squat', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false, isUnilateral: true },
-        { id: 'low_4', name: 'Peso Muerto Rumano a una pierna', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: true },
-        { id: 'low_5', name: 'Elevación de Gemelos (2 Piernas)', category: 'Fuerza Inferior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
+        { id: 'low_12', name: 'Wall Sit', category: 'Fuerza Inferior', equipment: 'Pared', isTimed: true, defaultDuration: 35, isUnilateral: false },
+        { id: 'low_14', name: 'Abducción con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: true },
+        { id: 'low_15', name: 'Sóleo Sentado', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: false },
+        { id: 'low_16', name: 'Tibial Posterior con Banda', category: 'Fuerza Inferior', equipment: 'Banda Elástica', isTimed: false, isUnilateral: true },
+        { id: 'upp_10', name: 'Remo en Polea', category: 'Fuerza Superior', equipment: 'Polea', isTimed: false, isUnilateral: false },
+        { id: 'low_7', name: 'Puente de Glúteo', category: 'Fuerza Inferior', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false },
+        { id: 'low_8', name: 'Peso Muerto Rumano', category: 'Fuerza Inferior', equipment: 'Mancuernas / Polea', isTimed: false, isUnilateral: false },
+        { id: 'low_13', name: 'Aducción Isométrica con Balón', category: 'Fuerza Inferior', equipment: 'Balón', isTimed: true, defaultDuration: 25, isUnilateral: false },
         { id: 'low_6', name: 'Marcha de Psoas con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: true },
-        { id: 'low_7', name: 'Puente de Glúteo (Bipodal / Monopodal Isométrico)', category: 'Fuerza Inferior', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false },
-        { id: 'low_8', name: 'Peso Muerto Rumano Ligero (Mancuernas / Polea Baja)', category: 'Fuerza Inferior', equipment: 'Mancuernas / Polea Baja', isTimed: false, isUnilateral: false },
-        { id: 'low_9', name: 'Puente de Glúteo con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: false },
-        { id: 'low_10', name: 'Monster Walks (Miniband en tobillos)', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: false },
-        { id: 'low_11', name: 'Elevación de Gemelos a una pierna', category: 'Fuerza Inferior', equipment: 'Escalón / Banco', isTimed: false, isUnilateral: true },
-        { id: 'low_12', name: 'Wall Sit (45°–60°)', category: 'Fuerza Inferior', equipment: 'Pared', isTimed: true, defaultDuration: 35, isUnilateral: false },
-        { id: 'low_13', name: 'Aducción Isométrica (Cojín / Balón)', category: 'Fuerza Inferior', equipment: 'Cojín / Balón', isTimed: true, defaultDuration: 25, isUnilateral: true },
-        { id: 'low_14', name: 'Clamshell / Abducción en Polea Baja o Miniband', category: 'Fuerza Inferior', equipment: 'Polea Baja / Miniband', isTimed: false, isUnilateral: true },
-        { id: 'low_15', name: 'Sóleo Sentado / Rodilla Flexionada 30° (Mancuerna)', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: false },
-        { id: 'low_16', name: 'Tibial Posterior con Banda (Inversión Controlada)', category: 'Fuerza Inferior', equipment: 'Banda Elástica', isTimed: false, isUnilateral: true },
-        { id: 'upp_1', name: 'Dominadas Pronas', category: 'Fuerza Superior', equipment: 'Barra', isTimed: false, isUnilateral: false },
-        { id: 'upp_2', name: 'Dominadas Supinas', category: 'Fuerza Superior', equipment: 'Barra', isTimed: false, isUnilateral: false },
-        { id: 'upp_3', name: 'Flexiones de Pecho', category: 'Fuerza Superior', equipment: 'Peso Corporal', isTimed: false, isUnilateral: false },
-        { id: 'upp_4', name: 'Press de Banca con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
-        { id: 'upp_9', name: 'Press Militar con Mancuernas', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
-        { id: 'upp_5', name: 'Remo Sentado en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
-        { id: 'upp_6', name: 'Elevaciones Laterales en Polea Baja (1 mano)', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: true },
-        { id: 'upp_7', name: 'Curl de Bíceps en Polea Baja', category: 'Fuerza Superior', equipment: 'Polea Baja', isTimed: false, isUnilateral: false },
-        { id: 'upp_8', name: 'Jalón de Tríceps con cuerda (Polea Alta)', category: 'Fuerza Superior', equipment: 'Polea Alta', isTimed: false, isUnilateral: false },
-        { id: 'upp_10', name: 'Remo Unilateral en Polea', category: 'Fuerza Superior', equipment: 'Polea', isTimed: false, isUnilateral: true },
-        { id: 'upp_11', name: 'Press de Hombro Unilateral Ligero (Mancuerna)', category: 'Fuerza Superior', equipment: 'Mancuerna', isTimed: false, isUnilateral: true },
-        { id: 'core_1', name: 'Core — Dead Bugs', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: false, isUnilateral: false },
-        { id: 'core_2', name: 'Plancha Abdominal en Banco / Suelo', category: 'Core y Estabilidad', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 40, isUnilateral: false },
-        { id: 'core_3', name: 'Press Pallof en Polea Media (Core Antirrotación)', category: 'Core y Estabilidad', equipment: 'Polea Media', isTimed: false, isUnilateral: true },
-        { id: 'core_4', name: 'Bird-Dog con Pausa', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: false, isUnilateral: true },
         { id: 'core_5', name: 'Plancha Lateral Corta', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: true, defaultDuration: 25, isUnilateral: true },
-        { id: 'mob_1', name: 'Estiramiento Flexor de Cadera Arrodillado', category: 'Movilidad y Recuperación', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'mob_2', name: 'Rodillo Foam en Cuádriceps', category: 'Movilidad y Recuperación', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'mob_3', name: 'Estiramiento Glúteo en 4 (Tumbado)', category: 'Movilidad y Recuperación', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'mob_4', name: 'Rodillo Foam en Glúteos', category: 'Movilidad y Recuperación', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'mob_5', name: 'Estiramiento de Cuádriceps de Pie', category: 'Movilidad y Recuperación', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'mob_6', name: 'Estiramiento de Isquiotibiales Cruzado', category: 'Movilidad y Recuperación', equipment: 'Peso Corporal', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'mob_7', name: 'Estiramiento de Gemelo en Pared / Escalón', category: 'Movilidad y Recuperación', equipment: 'Escalón', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'mob_8', name: 'Estiramiento Mariposa (Aductores)', category: 'Movilidad y Recuperación', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false },
-        { id: 'mob_9', name: 'Rodillo Foam en Aductores', category: 'Movilidad y Recuperación', equipment: 'Rodillo Foam', isTimed: true, defaultDuration: 30, isUnilateral: true }
+        { id: 'upp_11', name: 'Press de Hombro', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
+        { id: 'low_17', name: 'Puente de Glúteo Monopodal', category: 'Fuerza Inferior', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
+        { id: 'core_4', name: 'Bird-Dog', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: false, isUnilateral: true }
       ];
+
+      // Nombres de respaldo solo para conservar legibilidad en sesiones guardadas del historial antiguo
+      var LEGACY_NAMES = {
+        plyo_1: 'Toques Rápidos al Escalón', plyo_2: 'Pasos Rápidos Dentro-Fuera con Banda', plyo_3: 'Saltos Dentro-Fuera desde Escalón',
+        plyo_4: 'Saltos Laterales Cruzados a 1 Pierna', plyo_5: 'Saltos hacia Delante a 1 Pierna', plyo_6: 'Saltos Laterales con 2 Piernas',
+        plyo_7: 'Saltos en 3 Direcciones a 1 Pierna', plyo_8: 'Saltos Alternos a 1 Pierna', plyo_9: 'Escaladores', plyo_10: 'Salto al Cajón',
+        low_1: 'Sentadilla con Peso Corporal', low_2: 'Elevación Lateral de Pierna Tumbado', low_3: 'Sentadilla Búlgara',
+        low_4: 'Peso Muerto Rumano a una pierna', low_5: 'Elevación de Gemelos (2 Piernas)', low_9: 'Puente de Glúteo con Miniband',
+        low_10: 'Monster Walks', low_11: 'Elevación de Gemelos a una pierna',
+        upp_1: 'Dominadas Pronas', upp_2: 'Dominadas Supinas', upp_3: 'Flexiones de Pecho', upp_4: 'Press de Banca con Mancuernas',
+        upp_5: 'Remo Sentado en Polea Baja', upp_6: 'Elevaciones Laterales en Polea Baja', upp_7: 'Curl de Bíceps en Polea Baja',
+        upp_8: 'Jalón de Tríceps con cuerda', upp_9: 'Press Militar con Mancuernas',
+        core_1: 'Core — Dead Bugs', core_2: 'Plancha Abdominal', core_3: 'Press Pallof en Polea Media',
+        mob_1: 'Estiramiento Flexor de Cadera', mob_2: 'Rodillo Foam en Cuádriceps', mob_3: 'Estiramiento Glúteo en 4',
+        mob_4: 'Rodillo Foam en Glúteos', mob_5: 'Estiramiento de Cuádriceps', mob_6: 'Estiramiento de Isquiotibiales',
+        mob_7: 'Estiramiento de Gemelo', mob_8: 'Estiramiento Mariposa', mob_9: 'Rodillo Foam en Aductores'
+      };
 
       var CATS = ['Todas', 'Fuerza Inferior', 'Fuerza Superior', 'Core y Estabilidad', 'Pliometría y Carrera', 'Movilidad y Recuperación'];
       var T_PRESETS = [20, 25, 30, 35, 40, 45, 60];
@@ -269,7 +248,7 @@
         ACTIVE: 'pulselift_active_workout_v2',
         REST: 'pulselift_default_rest_v2',
         CUSTOM_EX: 'pulselift_custom_exercises_v1',
-        MIG_V37: 'pulselift_migrated_v37'
+        MIG_V38: 'pulselift_migrated_v38'
       };
 
       function defaultRoutines() {
@@ -282,7 +261,7 @@
               { exerciseId: 'low_14', targetSets: 3, defaultReps: 12, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 12/lado' },
               { exerciseId: 'low_15', targetSets: 3, defaultReps: 12, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 12–15' },
               { exerciseId: 'low_16', targetSets: 2, defaultReps: 15, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 45, note: '2 × 15/lado' },
-              { exerciseId: 'upp_10', targetSets: 3, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10–12/lado' }
+              { exerciseId: 'upp_10', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10–12' }
             ]
           },
           {
@@ -290,11 +269,10 @@
             exerciseConfigs: [
               { exerciseId: 'low_7', targetSets: 3, defaultReps: 30, isUnilateral: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, restSeconds: 60, note: '3 × 30 s o 3 × 10' },
               { exerciseId: 'low_8', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 75, note: '3 × 10' },
-              { exerciseId: 'low_13', targetSets: 3, defaultReps: 25, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '3 × 20–30 s/lado' },
+              { exerciseId: 'low_13', targetSets: 3, defaultReps: 25, isUnilateral: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '3 × 20–30 s' },
               { exerciseId: 'low_6', targetSets: 3, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10/lado' },
-              { exerciseId: 'core_4', targetSets: 3, defaultReps: 8, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 8–10/lado' },
               { exerciseId: 'core_5', targetSets: 3, defaultReps: 25, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '2–3 × 20–30 s/lado' },
-              { exerciseId: 'upp_11', targetSets: 3, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10/lado' }
+              { exerciseId: 'upp_11', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10' }
             ]
           }
         ];
@@ -325,7 +303,11 @@
       };
 
       function allEx() { return BASE_EX.concat(state.customEx); }
-      function getEx(id) { var a = allEx(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return { id: id, name: 'Ejercicio', category: 'General', equipment: 'Libre', isTimed: false, isUnilateral: false }; }
+      function getEx(id) {
+        var a = allEx();
+        for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
+        return { id: id, name: LEGACY_NAMES[id] || 'Ejercicio', category: 'General', equipment: 'Libre', isTimed: false, isUnilateral: false };
+      }
       function saveR() { try { localStorage.setItem(KEYS.ROUTINES, JSON.stringify(state.routines)); } catch (e) {} }
       function saveC() { try { localStorage.setItem(KEYS.CUSTOM_EX, JSON.stringify(state.customEx)); } catch (e) {} }
       function saveH() { try { localStorage.setItem(KEYS.HISTORY, JSON.stringify(state.history)); localStorage.setItem('pulselift_history_v1', JSON.stringify(state.history)); } catch (e) {} }
@@ -334,8 +316,8 @@
       function loadState() {
         try { var ce = JSON.parse(localStorage.getItem(KEYS.CUSTOM_EX) || '[]'); if (Array.isArray(ce)) state.customEx = ce; } catch (e) {}
         try {
-          if (!localStorage.getItem(KEYS.MIG_V37)) {
-            state.routines = defaultRoutines(); localStorage.setItem(KEYS.MIG_V37, '1'); saveR();
+          if (!localStorage.getItem(KEYS.MIG_V38)) {
+            state.routines = defaultRoutines(); localStorage.setItem(KEYS.MIG_V38, '1'); saveR();
           } else {
             var sr = JSON.parse(localStorage.getItem(KEYS.ROUTINES) || 'null');
             state.routines = Array.isArray(sr) ? sr : defaultRoutines();
@@ -664,7 +646,7 @@
       }
 
       function viewSettings() {
-        return '<div class="stack-4"><div><div style="font-size:16px;font-weight:800;color:#fff">Ajustes y Respaldo</div><div style="font-size:11px;color:var(--muted)">Versión 3.7 — 100% Autónoma (Sin dependencias externas)</div></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">🔊 Probar Pitido (Sin cortar Música/Podcast)</div><button class="btn btn-orange" data-act="test-beep">🔊 Probar Pitido ahora</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">➕ Crear Ejercicio Propio</div><button class="btn btn-sky" data-act="open-new-ex">+ Crear Ejercicio Nuevo</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">📋 Restaurar Rutina A y Rutina B</div><button class="btn btn-dark" data-act="restore-def" style="color:var(--lime);border:1px solid #3f3f46">🔄 Restaurar Rutina A y Rutina B</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Copia de Seguridad (.JSON)</div><button class="btn btn-lime" data-act="exp-json">⬇️ Exportar Datos (.json)</button><input type="file" id="imp-file" accept=".json,application/json" style="display:none" /><button class="btn btn-sky" data-act="imp-json">⬆️ Importar Datos (.json)</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Actualizar Caché</div><button class="btn btn-dark" data-act="reload-app">🔄 Forzar recarga (v3.7)</button></div></div>';
+        return '<div class="stack-4"><div><div style="font-size:16px;font-weight:800;color:#fff">Ajustes y Respaldo</div><div style="font-size:11px;color:var(--muted)">Versión 3.8 — 100% Autónoma (Sin dependencias externas)</div></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">🔊 Probar Pitido (Sin cortar Música/Podcast)</div><button class="btn btn-orange" data-act="test-beep">🔊 Probar Pitido ahora</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">➕ Crear Ejercicio Propio</div><button class="btn btn-sky" data-act="open-new-ex">+ Crear Ejercicio Nuevo</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">📋 Restaurar Rutina A y Rutina B</div><button class="btn btn-dark" data-act="restore-def" style="color:var(--lime);border:1px solid #3f3f46">🔄 Restaurar Rutina A y Rutina B</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Copia de Seguridad (.JSON)</div><button class="btn btn-lime" data-act="exp-json">⬇️ Exportar Datos (.json)</button><input type="file" id="imp-file" accept=".json,application/json" style="display:none" /><button class="btn btn-sky" data-act="imp-json">⬆️ Importar Datos (.json)</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Actualizar Caché</div><button class="btn btn-dark" data-act="reload-app">🔄 Forzar recarga (v3.8)</button></div></div>';
       }
 
       function drawModal() {
@@ -688,7 +670,7 @@
         var el = state.activeWorkout ? Math.max(0, Math.floor((Date.now() - new Date(state.activeWorkout.startedAt).getTime()) / 1000)) : 0;
         var body = state.tab === 'routines' ? (state.editor.active ? viewEditor() : viewRoutines()) : (state.tab === 'workout' ? viewWorkout() : (state.tab === 'history' ? viewHistory() : viewSettings()));
         document.getElementById('app').innerHTML =
-          '<header class="header"><div class="brand"><div class="logo">P</div><h1 class="brand-title">PulseLift</h1><span class="ver-badge">v3.7</span></div><div class="header-actions"><button id="wake-btn" class="pill-btn' + (state.wakeOn ? ' amber' : '') + '" data-act="wake">' + (state.wakeOn ? '☀️ ON' : '🌙 Lock') + '</button>' + (state.activeWorkout && state.tab !== 'workout' ? '<button id="clk-hdr" class="pill-btn lime" data-act="go-tab" data-tab="workout">⏱️ ' + fmtClock(el) + '</button>' : '') + '</div></header>' +
+          '<header class="header"><div class="brand"><div class="logo">P</div><h1 class="brand-title">PulseLift</h1><span class="ver-badge">v3.8</span></div><div class="header-actions"><button id="wake-btn" class="pill-btn' + (state.wakeOn ? ' amber' : '') + '" data-act="wake">' + (state.wakeOn ? '☀️ ON' : '🌙 Lock') + '</button>' + (state.activeWorkout && state.tab !== 'workout' ? '<button id="clk-hdr" class="pill-btn lime" data-act="go-tab" data-tab="workout">⏱️ ' + fmtClock(el) + '</button>' : '') + '</div></header>' +
           '<main class="main">' + body + '</main>' +
           '<nav class="bottom-nav"><button class="nav-btn' + (state.tab === 'routines' ? ' active' : '') + '" data-act="go-tab" data-tab="routines"><span class="nav-ico">📋</span><span class="nav-txt">Rutinas</span></button><button class="nav-btn' + (state.tab === 'workout' ? ' active' : '') + '" data-act="go-tab" data-tab="workout">' + (state.activeWorkout ? '<span class="active-dot"></span>' : '') + '<span class="nav-ico">🏋️</span><span class="nav-txt">Entreno</span></button><button class="nav-btn' + (state.tab === 'history' ? ' active' : '') + '" data-act="go-tab" data-tab="history"><span class="nav-ico">📈</span><span class="nav-txt">Historial</span></button><button class="nav-btn' + (state.tab === 'settings' ? ' active' : '') + '" data-act="go-tab" data-tab="settings"><span class="nav-ico">⚙️</span><span class="nav-txt">Ajustes</span></button></nav>';
         drawFloat(); drawModal();
@@ -850,7 +832,7 @@
         } else if (a === 'test-beep') { startKeepAlive(); beep('alarm'); toast('🔔 Pitido reproducido'); }
         else if (a === 'exp-json') {
           var tv = state.history.reduce(function (ac, x) { return ac + (Number(x.totalVolume) || 0); }, 0);
-          var dt = { app: 'PulseLift PWA', version: '3.7.0', exportedAt: new Date().toISOString(), metrics: { totalSessions: state.history.length, totalVolumeKg: Math.round(tv * 10) / 10, totalRoutines: state.routines.length }, localStorageData: {} };
+          var dt = { app: 'PulseLift PWA', version: '3.8.0', exportedAt: new Date().toISOString(), metrics: { totalSessions: state.history.length, totalVolumeKg: Math.round(tv * 10) / 10, totalRoutines: state.routines.length }, localStorageData: {} };
           dt.localStorageData[KEYS.ROUTINES] = state.routines; dt.localStorageData[KEYS.HISTORY] = state.history; dt.localStorageData[KEYS.ACTIVE] = state.activeWorkout; dt.localStorageData[KEYS.REST] = state.defaultRest; dt.localStorageData[KEYS.CUSTOM_EX] = state.customEx;
           var bl = new Blob([JSON.stringify(dt, null, 2)], { type: 'application/json' }), u = URL.createObjectURL(bl), lk = document.createElement('a');
           lk.href = u; lk.download = 'pulselift_backup_' + new Date().toISOString().slice(0, 10) + '.json';
