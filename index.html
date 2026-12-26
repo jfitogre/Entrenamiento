@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v3.8</title>
+  <title>PulseLift v3.9</title>
   <style>
     :root{--bg:#09090b;--card:#18181b;--border:#27272a;--text:#f4f4f5;--muted:#a1a1aa;--dim:#71717a;--lime:#a4ff00;--sky:#38bdf8;--orange:#fb923c;--amber:#fcd34d;--red:#f87171}
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -127,7 +127,7 @@
   <div id="app" class="app-shell">
     <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
       <div style="width:44px;height:44px;border-radius:12px;background:#a4ff00;color:#09090b;font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center;margin-bottom:12px">P</div>
-      <div style="font-weight:800;font-size:15px;color:#fff">Iniciando PulseLift v3.8...</div>
+      <div style="font-weight:800;font-size:15px;color:#fff">Iniciando PulseLift v3.9...</div>
       <div id="diag-box" style="margin-top:14px;font-size:12px;color:#fca5a5;max-width:320px;word-break:break-word"></div>
     </div>
   </div>
@@ -158,65 +158,219 @@
     (function () {
       'use strict';
 
-      // 1. AUDIO AMBIENT (NO CORTA MÚSICA NI PODCASTS)
+      // 1. MOTOR DE AUDIO ROBUSTO (WEB AUDIO + FALLBACK WAV EN MEMORIA)
       var audioCtx = null, kaOsc = null, kaGain = null;
-      function setAmb() { try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {} }
-      function startKeepAlive() {
+      var wavUrls = { silent: null, tick: null, alarm: null };
+      var wavEl = null, wavUnlocked = false;
+
+      var TICK_NOTES = [{ f: 880, d: 0, l: 0.12, v: 0.65 }];
+      var ALARM_NOTES = [
+        { f: 1046.5, d: 0, l: 0.14, v: 0.85 },
+        { f: 1046.5, d: 0.18, l: 0.14, v: 0.85 },
+        { f: 1046.5, d: 0.36, l: 0.14, v: 0.85 },
+        { f: 1318.5, d: 0.54, l: 0.34, v: 0.9 }
+      ];
+
+      function buildWavUrl(notes, sampleRate) {
+        sampleRate = sampleRate || 22050;
+        var maxEnd = 0.05;
+        for (var i = 0; i < notes.length; i++) {
+          var end = notes[i].d + notes[i].l;
+          if (end > maxEnd) maxEnd = end;
+        }
+        var numSamples = Math.ceil((maxEnd + 0.03) * sampleRate);
+        var buf = new ArrayBuffer(44 + numSamples * 2);
+        var view = new DataView(buf);
+        function wr(off, str) { for (var j = 0; j < str.length; j++) view.setUint8(off + j, str.charCodeAt(j)); }
+        wr(0, 'RIFF'); view.setUint32(4, 36 + numSamples * 2, true);
+        wr(8, 'WAVE'); wr(12, 'fmt '); view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+        view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+        view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+        wr(36, 'data'); view.setUint32(40, numSamples * 2, true);
+        for (var s = 0; s < numSamples; s++) {
+          var t = s / sampleRate, val = 0;
+          for (var k = 0; k < notes.length; k++) {
+            var n = notes[k];
+            if (t >= n.d && t <= n.d + n.l) {
+              var lt = t - n.d;
+              var env = Math.min(1, lt / 0.008) * Math.max(0, 1 - lt / n.l);
+              var ph = 2 * Math.PI * n.f * lt;
+              var tri = (2 / Math.PI) * Math.asin(Math.sin(ph));
+              val += tri * n.v * env;
+            }
+          }
+          if (val > 0.98) val = 0.98;
+          if (val < -0.98) val = -0.98;
+          view.setInt16(44 + s * 2, Math.round(val * 32767), true);
+        }
+        return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+      }
+
+      function initWavs() {
         try {
-          setAmb();
-          var C = window.AudioContext || window.webkitAudioContext;
-          if (!C) return;
-          if (!audioCtx) audioCtx = new C();
-          if (audioCtx.state === 'suspended') audioCtx.resume();
-          if (!kaOsc) {
-            kaOsc = audioCtx.createOscillator(); kaGain = audioCtx.createGain();
-            kaOsc.type = 'sine'; kaOsc.frequency.setValueAtTime(1, audioCtx.currentTime);
-            kaGain.gain.setValueAtTime(0.00001, audioCtx.currentTime);
-            kaOsc.connect(kaGain); kaGain.connect(audioCtx.destination); kaOsc.start();
+          if (!wavUrls.silent) wavUrls.silent = buildWavUrl([]);
+          if (!wavUrls.tick) wavUrls.tick = buildWavUrl(TICK_NOTES);
+          if (!wavUrls.alarm) wavUrls.alarm = buildWavUrl(ALARM_NOTES);
+          if (!wavEl) {
+            wavEl = document.createElement('audio');
+            wavEl.setAttribute('playsinline', '');
+            wavEl.preload = 'auto';
           }
         } catch (e) {}
       }
+
+      function applyAudioSession() {
+        try {
+          if (navigator.audioSession) {
+            navigator.audioSession.type = state.audioMode === 'ambient' ? 'ambient' : 'playback';
+          }
+        } catch (e) {}
+      }
+
+      function ensureCtx() {
+        var C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        if (!audioCtx || audioCtx.state === 'closed') audioCtx = new C();
+        return audioCtx;
+      }
+
+      function unlockAudio() {
+        try {
+          applyAudioSession();
+          initWavs();
+          var ctx = ensureCtx();
+          if (ctx) {
+            if (ctx.state !== 'running') {
+              var pr = ctx.resume();
+              if (pr && pr.catch) pr.catch(function () {});
+            }
+            try {
+              var sb = ctx.createBuffer(1, 1, 22050);
+              var ss = ctx.createBufferSource();
+              ss.buffer = sb;
+              ss.connect(ctx.destination);
+              ss.start(0);
+            } catch (e2) {}
+          }
+          if (wavEl && !wavUnlocked && wavUrls.silent) {
+            wavEl.src = wavUrls.silent;
+            wavEl.volume = 0.01;
+            var p = wavEl.play();
+            if (p && p.then) {
+              p.then(function () {
+                wavEl.pause();
+                wavEl.currentTime = 0;
+                wavEl.volume = 1;
+                wavUnlocked = true;
+              }).catch(function () {});
+            }
+          }
+        } catch (e) {}
+      }
+
+      function startKeepAlive() {
+        try {
+          unlockAudio();
+          var ctx = ensureCtx();
+          if (!ctx) return;
+          if (!kaOsc) {
+            kaOsc = ctx.createOscillator(); kaGain = ctx.createGain();
+            kaOsc.type = 'sine'; kaOsc.frequency.setValueAtTime(1, ctx.currentTime);
+            kaGain.gain.setValueAtTime(0.00001, ctx.currentTime);
+            kaOsc.connect(kaGain); kaGain.connect(ctx.destination); kaOsc.start();
+          }
+        } catch (e) {}
+      }
+
       function stopKeepAlive() {
         try {
           if (kaOsc) { kaOsc.stop(); kaOsc.disconnect(); kaOsc = null; }
           if (kaGain) { kaGain.disconnect(); kaGain = null; }
         } catch (e) {}
       }
-      function beep(type) {
+
+      function playWavFallback(type) {
         try {
-          setAmb();
-          var C = window.AudioContext || window.webkitAudioContext;
-          if (!C) return;
-          if (!audioCtx) audioCtx = new C();
-          if (audioCtx.state === 'suspended') audioCtx.resume();
-          var now = audioCtx.currentTime;
-          var list = type === 'tick'
-            ? [{ f: 880, d: 0, l: 0.11, v: 0.35 }]
-            : [{ f: 1046.5, d: 0, l: 0.14, v: 0.55 }, { f: 1046.5, d: 0.18, l: 0.14, v: 0.55 }, { f: 1046.5, d: 0.36, l: 0.14, v: 0.55 }, { f: 1318.5, d: 0.54, l: 0.32, v: 0.55 }];
-          for (var i = 0; i < list.length; i++) {
-            var p = list[i], o = audioCtx.createOscillator(), g = audioCtx.createGain();
-            o.type = 'triangle'; o.frequency.setValueAtTime(p.f, now + p.d);
-            g.gain.setValueAtTime(p.v, now + p.d); g.gain.exponentialRampToValueAtTime(0.001, now + p.d + p.l);
-            o.connect(g); g.connect(audioCtx.destination); o.start(now + p.d); o.stop(now + p.d + p.l + 0.02);
-          }
+          applyAudioSession();
+          initWavs();
+          if (!wavEl) return;
+          var url = type === 'tick' ? wavUrls.tick : wavUrls.alarm;
+          if (!url) return;
+          wavEl.pause();
+          wavEl.src = url;
+          wavEl.currentTime = 0;
+          wavEl.volume = 1;
+          var p = wavEl.play();
+          if (p && p.catch) p.catch(function () {});
         } catch (e) {}
       }
 
+      function playWebAudioNotes(ctx, type) {
+        try {
+          var now = ctx.currentTime + 0.02;
+          var list = type === 'tick' ? TICK_NOTES : ALARM_NOTES;
+          for (var i = 0; i < list.length; i++) {
+            var p = list[i], o = ctx.createOscillator(), g = ctx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(p.f, now + p.d);
+            g.gain.setValueAtTime(0.001, now + p.d);
+            g.gain.linearRampToValueAtTime(p.v, now + p.d + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, now + p.d + p.l);
+            o.connect(g); g.connect(ctx.destination);
+            o.start(now + p.d); o.stop(now + p.d + p.l + 0.02);
+          }
+        } catch (e) {
+          playWavFallback(type);
+        }
+      }
+
+      function beep(type) {
+        try {
+          applyAudioSession();
+          var ctx = ensureCtx();
+          if (!ctx) { playWavFallback(type); return; }
+          if (ctx.state === 'running' && ctx.currentTime > 0) {
+            playWebAudioNotes(ctx, type);
+          } else {
+            var res = ctx.resume();
+            if (res && res.then) {
+              res.then(function () {
+                if (ctx.state === 'running') playWebAudioNotes(ctx, type);
+                else playWavFallback(type);
+              }).catch(function () {
+                playWavFallback(type);
+              });
+            } else {
+              playWavFallback(type);
+            }
+          }
+        } catch (e) {
+          playWavFallback(type);
+        }
+      }
+
+      // Desbloqueo automático en la primera interacción táctil/clic
+      function onFirstGesture() { unlockAudio(); }
+      document.addEventListener('pointerdown', onFirstGesture, { once: true, capture: true });
+      document.addEventListener('touchstart', onFirstGesture, { once: true, capture: true });
+      window.addEventListener('pagehide', function () { stopKeepAlive(); });
+
       // 2. BASE DE DATOS DE EJERCICIOS (SOLO LOS DE LAS RUTINAS + BIRD-DOG Y PUENTE DE GLÚTEO MONOPODAL)
       var BASE_EX = [
-        { id: 'low_12', name: 'Wall Sit', category: 'Fuerza Inferior', equipment: 'Pared', isTimed: true, defaultDuration: 35, isUnilateral: false },
-        { id: 'low_14', name: 'Abducción con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: true },
-        { id: 'low_15', name: 'Sóleo Sentado', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: false },
-        { id: 'low_16', name: 'Tibial Posterior con Banda', category: 'Fuerza Inferior', equipment: 'Banda Elástica', isTimed: false, isUnilateral: true },
-        { id: 'upp_10', name: 'Remo en Polea', category: 'Fuerza Superior', equipment: 'Polea', isTimed: false, isUnilateral: false },
-        { id: 'low_7', name: 'Puente de Glúteo', category: 'Fuerza Inferior', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false },
-        { id: 'low_8', name: 'Peso Muerto Rumano', category: 'Fuerza Inferior', equipment: 'Mancuernas / Polea', isTimed: false, isUnilateral: false },
-        { id: 'low_13', name: 'Aducción Isométrica con Balón', category: 'Fuerza Inferior', equipment: 'Balón', isTimed: true, defaultDuration: 25, isUnilateral: false },
-        { id: 'low_6', name: 'Marcha de Psoas con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: true },
-        { id: 'core_5', name: 'Plancha Lateral Corta', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: true, defaultDuration: 25, isUnilateral: true },
-        { id: 'upp_11', name: 'Press de Hombro', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false },
-        { id: 'low_17', name: 'Puente de Glúteo Monopodal', category: 'Fuerza Inferior', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true },
-        { id: 'core_4', name: 'Bird-Dog', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: false, isUnilateral: true }
+        { id: 'low_12', name: 'Wall Sit', category: 'Fuerza Inferior', equipment: 'Pared', isTimed: true, defaultDuration: 35, isUnilateral: false, sideGrouped: false },
+        { id: 'low_14', name: 'Abducción con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: true, sideGrouped: false },
+        { id: 'low_15', name: 'Sóleo Sentado', category: 'Fuerza Inferior', equipment: 'Mancuerna', isTimed: false, isUnilateral: false, sideGrouped: false },
+        { id: 'low_16', name: 'Tibial Posterior con Banda', category: 'Fuerza Inferior', equipment: 'Banda Elástica', isTimed: false, isUnilateral: true, sideGrouped: true },
+        { id: 'upp_10', name: 'Remo en Polea', category: 'Fuerza Superior', equipment: 'Polea', isTimed: false, isUnilateral: false, sideGrouped: false },
+        { id: 'low_7', name: 'Puente de Glúteo', category: 'Fuerza Inferior', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: false, sideGrouped: false },
+        { id: 'low_8', name: 'Peso Muerto Rumano', category: 'Fuerza Inferior', equipment: 'Mancuernas / Polea', isTimed: false, isUnilateral: false, sideGrouped: false },
+        { id: 'low_13', name: 'Aducción Isométrica con Balón', category: 'Fuerza Inferior', equipment: 'Balón', isTimed: true, defaultDuration: 25, isUnilateral: false, sideGrouped: false },
+        { id: 'low_6', name: 'Marcha de Psoas con Miniband', category: 'Fuerza Inferior', equipment: 'Miniband', isTimed: false, isUnilateral: true, sideGrouped: false },
+        { id: 'core_5', name: 'Plancha Lateral Corta', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: true, defaultDuration: 25, isUnilateral: true, sideGrouped: false },
+        { id: 'upp_11', name: 'Press de Hombro', category: 'Fuerza Superior', equipment: 'Mancuernas', isTimed: false, isUnilateral: false, sideGrouped: false },
+        { id: 'low_17', name: 'Puente de Glúteo Monopodal', category: 'Fuerza Inferior', equipment: 'Esterilla', isTimed: true, defaultDuration: 30, isUnilateral: true, sideGrouped: false },
+        { id: 'core_4', name: 'Bird-Dog', category: 'Core y Estabilidad', equipment: 'Esterilla', isTimed: false, isUnilateral: true, sideGrouped: false }
       ];
 
       // Nombres de respaldo solo para conservar legibilidad en sesiones guardadas del historial antiguo
@@ -248,7 +402,8 @@
         ACTIVE: 'pulselift_active_workout_v2',
         REST: 'pulselift_default_rest_v2',
         CUSTOM_EX: 'pulselift_custom_exercises_v1',
-        MIG_V38: 'pulselift_migrated_v38'
+        AUDIO_MODE: 'pulselift_audio_mode_v1',
+        MIG_V39: 'pulselift_migrated_v39'
       };
 
       function defaultRoutines() {
@@ -257,22 +412,22 @@
           {
             id: 'rutina_a_rodilla_cadera', name: 'Rutina A — Rodilla, cadera y tracción', subtitle: '25–30 min', createdAt: now,
             exerciseConfigs: [
-              { exerciseId: 'low_12', targetSets: 3, defaultReps: 35, isUnilateral: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 35, restSeconds: 60, note: '3 × 30–40 s' },
-              { exerciseId: 'low_14', targetSets: 3, defaultReps: 12, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 12/lado' },
-              { exerciseId: 'low_15', targetSets: 3, defaultReps: 12, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 12–15' },
-              { exerciseId: 'low_16', targetSets: 2, defaultReps: 15, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 45, note: '2 × 15/lado' },
-              { exerciseId: 'upp_10', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10–12' }
+              { exerciseId: 'low_12', targetSets: 3, defaultReps: 35, isUnilateral: false, sideGrouped: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 35, restSeconds: 60, note: '3 × 30–40 s' },
+              { exerciseId: 'low_14', targetSets: 3, defaultReps: 12, isUnilateral: true, sideGrouped: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 12/lado' },
+              { exerciseId: 'low_15', targetSets: 3, defaultReps: 12, isUnilateral: false, sideGrouped: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 12–15' },
+              { exerciseId: 'low_16', targetSets: 2, defaultReps: 15, isUnilateral: true, sideGrouped: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 45, note: '2 × 15/lado' },
+              { exerciseId: 'upp_10', targetSets: 3, defaultReps: 10, isUnilateral: false, sideGrouped: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10–12' }
             ]
           },
           {
             id: 'rutina_b_cadena_posterior', name: 'Rutina B — Cadena posterior, aductores y core', subtitle: '25–30 min', createdAt: now,
             exerciseConfigs: [
-              { exerciseId: 'low_7', targetSets: 3, defaultReps: 30, isUnilateral: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, restSeconds: 60, note: '3 × 30 s o 3 × 10' },
-              { exerciseId: 'low_8', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 75, note: '3 × 10' },
-              { exerciseId: 'low_13', targetSets: 3, defaultReps: 25, isUnilateral: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '3 × 20–30 s' },
-              { exerciseId: 'low_6', targetSets: 3, defaultReps: 10, isUnilateral: true, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10/lado' },
-              { exerciseId: 'core_5', targetSets: 3, defaultReps: 25, isUnilateral: true, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '2–3 × 20–30 s/lado' },
-              { exerciseId: 'upp_11', targetSets: 3, defaultReps: 10, isUnilateral: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10' }
+              { exerciseId: 'low_7', targetSets: 3, defaultReps: 30, isUnilateral: false, sideGrouped: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 30, restSeconds: 60, note: '3 × 30 s o 3 × 10' },
+              { exerciseId: 'low_8', targetSets: 3, defaultReps: 10, isUnilateral: false, sideGrouped: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 75, note: '3 × 10' },
+              { exerciseId: 'low_13', targetSets: 3, defaultReps: 25, isUnilateral: false, sideGrouped: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '3 × 20–30 s' },
+              { exerciseId: 'low_6', targetSets: 3, defaultReps: 10, isUnilateral: true, sideGrouped: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10/lado' },
+              { exerciseId: 'core_5', targetSets: 3, defaultReps: 25, isUnilateral: true, sideGrouped: false, isSupersetWithNext: false, isTimed: true, targetSeconds: 25, restSeconds: 60, note: '2–3 × 20–30 s/lado' },
+              { exerciseId: 'upp_11', targetSets: 3, defaultReps: 10, isUnilateral: false, sideGrouped: false, isSupersetWithNext: false, isTimed: false, targetSeconds: 30, restSeconds: 60, note: '3 × 10' }
             ]
           }
         ];
@@ -296,7 +451,7 @@
       // 4. ESTADO
       var state = {
         tab: 'routines', customEx: [], routines: [], history: [], activeWorkout: null, defaultRest: 60,
-        wakeOn: false, wakeSent: null, modal: null, lastTick: null,
+        audioMode: 'playback', wakeOn: false, wakeSent: null, modal: null, lastTick: null,
         editor: { active: false, id: null, name: '', subtitle: '', configs: [], cat: 'Todas', query: '' },
         restTimer: { running: false, total: 60, rem: 0, end: null, label: '' },
         exTimer: { running: false, paused: false, exIdx: null, sIdx: null, label: '', total: 30, rem: 0, end: null }
@@ -306,18 +461,20 @@
       function getEx(id) {
         var a = allEx();
         for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
-        return { id: id, name: LEGACY_NAMES[id] || 'Ejercicio', category: 'General', equipment: 'Libre', isTimed: false, isUnilateral: false };
+        return { id: id, name: LEGACY_NAMES[id] || 'Ejercicio', category: 'General', equipment: 'Libre', isTimed: false, isUnilateral: false, sideGrouped: false };
       }
       function saveR() { try { localStorage.setItem(KEYS.ROUTINES, JSON.stringify(state.routines)); } catch (e) {} }
       function saveC() { try { localStorage.setItem(KEYS.CUSTOM_EX, JSON.stringify(state.customEx)); } catch (e) {} }
       function saveH() { try { localStorage.setItem(KEYS.HISTORY, JSON.stringify(state.history)); localStorage.setItem('pulselift_history_v1', JSON.stringify(state.history)); } catch (e) {} }
       function saveA() { try { if (state.activeWorkout) localStorage.setItem(KEYS.ACTIVE, JSON.stringify(state.activeWorkout)); else localStorage.removeItem(KEYS.ACTIVE); } catch (e) {} }
+      function saveAudioMode() { try { localStorage.setItem(KEYS.AUDIO_MODE, state.audioMode); } catch (e) {} }
 
       function loadState() {
+        try { var am = localStorage.getItem(KEYS.AUDIO_MODE); if (am === 'ambient' || am === 'playback') state.audioMode = am; } catch (e) {}
         try { var ce = JSON.parse(localStorage.getItem(KEYS.CUSTOM_EX) || '[]'); if (Array.isArray(ce)) state.customEx = ce; } catch (e) {}
         try {
-          if (!localStorage.getItem(KEYS.MIG_V38)) {
-            state.routines = defaultRoutines(); localStorage.setItem(KEYS.MIG_V38, '1'); saveR();
+          if (!localStorage.getItem(KEYS.MIG_V39)) {
+            state.routines = defaultRoutines(); localStorage.setItem(KEYS.MIG_V39, '1'); saveR();
           } else {
             var sr = JSON.parse(localStorage.getItem(KEYS.ROUTINES) || 'null');
             state.routines = Array.isArray(sr) ? sr : defaultRoutines();
@@ -367,7 +524,14 @@
         var b = document.getElementById('wake-btn');
         if (b) { b.className = 'pill-btn' + (state.wakeOn ? ' amber' : ''); b.innerHTML = state.wakeOn ? '☀️ ON' : '🌙 Lock'; }
       }
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && state.activeWorkout) reqWake(true); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          if (state.activeWorkout) reqWake(true);
+          if (audioCtx && audioCtx.state !== 'running') { try { audioCtx.resume(); } catch (e) {} }
+        } else if (!state.restTimer.running && !state.exTimer.running) {
+          stopKeepAlive();
+        }
+      });
 
       // 5. ANALÍTICA SEMANAL Y SERIES
       function weeklyData() {
@@ -402,9 +566,18 @@
         return null;
       }
 
-      function mkSets(exId, n, isT, isU, defS, defR) {
+      function mkSets(exId, n, isT, isU, defS, defR, isGrouped) {
         var arr = [], idx = 0;
-        if (isU) {
+        if (isU && isGrouped) {
+          var sdG = ['IZQ', 'DER'];
+          for (var g = 0; g < 2; g++) {
+            for (var pg = 1; pg <= n; pg++) {
+              var prG = prevSet(exId, idx);
+              arr.push({ id: 's_' + Date.now() + '_' + idx + '_' + Math.random(), pairNum: pg, side: sdG[g], weight: isT ? '0' : (prG ? String(prG.w) : '0'), reps: isT ? (prG && prG.r > 0 ? String(prG.r) : String(defS)) : (prG && prG.r > 0 ? String(prG.r) : String(defR)), completed: false });
+              idx++;
+            }
+          }
+        } else if (isU) {
           for (var p = 1; p <= n; p++) {
             var sd = ['IZQ', 'DER'];
             for (var k = 0; k < 2; k++) {
@@ -429,7 +602,11 @@
         state.restTimer = { running: true, total: sec, rem: sec, end: Date.now() + sec * 1000, label: lbl || 'Descanso' };
         drawFloat();
       }
-      function stopRest() { state.restTimer.running = false; state.restTimer.end = null; drawFloat(); }
+      function stopRest() {
+        state.restTimer.running = false; state.restTimer.end = null;
+        if (!state.exTimer.running) stopKeepAlive();
+        drawFloat();
+      }
       function startExT(ei, si) {
         startKeepAlive();
         var ex = state.activeWorkout && state.activeWorkout.exercises[ei], st = ex && ex.sets[si];
@@ -440,15 +617,42 @@
         state.exTimer = { running: true, paused: false, exIdx: ei, sIdx: si, label: inf.name + ' (' + sl + ')', total: dur, rem: dur, end: Date.now() + dur * 1000 };
         drawApp(true);
       }
-      function stopExT() { state.exTimer.running = false; state.exTimer.paused = false; state.exTimer.end = null; state.exTimer.exIdx = null; state.exTimer.sIdx = null; drawFloat(); }
+      function stopExT() {
+        state.exTimer.running = false; state.exTimer.paused = false; state.exTimer.end = null; state.exTimer.exIdx = null; state.exTimer.sIdx = null;
+        if (!state.restTimer.running) stopKeepAlive();
+        drawFloat();
+      }
+      function triggerPostSetRest(ei, si, fromTimer) {
+        var ex = state.activeWorkout && state.activeWorkout.exercises[ei], st = ex && ex.sets[si];
+        if (!ex || !st) return;
+        var inf = getEx(ex.exerciseId);
+        var slbl = st.side ? (st.pairNum + ' ' + st.side) : ('S' + (si + 1));
+        if (ex.sideGrouped) {
+          if (ex.isSupersetWithNext && si === ex.sets.length - 1) {
+            stopRest();
+            var nxG = state.activeWorkout.exercises[ei + 1];
+            toast((fromTimer ? '✅ ¡Tiempo! ' : '') + '⚡ SUPERSERIE (0s) → ' + (nxG ? getEx(nxG.exerciseId).name : 'siguiente'));
+          } else {
+            startRest(ex.restSeconds > 0 ? ex.restSeconds : state.defaultRest, inf.name + ' (' + slbl + ')');
+            if (fromTimer) toast('✅ ¡Serie completada! Iniciando descanso');
+          }
+        } else if (st.side === 'IZQ') {
+          startRest(10, '🦵 Cambio a lado DERECHO (' + st.pairNum + ' DER)');
+          toast(fromTimer ? '🦵 Lado IZQ listo → Cambia a DERECHO' : '🦵 Lado IZQ hecho → Haz el DERECHO');
+        } else if (ex.isSupersetWithNext) {
+          stopRest();
+          var nx = state.activeWorkout.exercises[ei + 1];
+          toast((fromTimer ? '✅ ¡Tiempo! ' : '') + '⚡ SUPERSERIE (0s) → ' + (nx ? getEx(nx.exerciseId).name : 'siguiente'));
+        } else {
+          startRest(ex.restSeconds > 0 ? ex.restSeconds : state.defaultRest, inf.name + ' (' + slbl + ')');
+          if (fromTimer) toast('✅ ¡Serie completada! Iniciando descanso');
+        }
+      }
       function finishTimedAuto(ei, si) {
         var ex = state.activeWorkout && state.activeWorkout.exercises[ei], st = ex && ex.sets[si];
         if (!ex || !st) return;
         st.completed = true; saveA();
-        var inf = getEx(ex.exerciseId);
-        if (st.side === 'IZQ') { startRest(10, '🦵 Cambio a lado DERECHO (' + st.pairNum + ' DER)'); toast('🦵 Lado IZQ listo → Cambia a DERECHO'); }
-        else if (ex.isSupersetWithNext) { var nx = state.activeWorkout.exercises[ei + 1]; toast('✅ ¡Tiempo! ⚡ Superserie → ' + (nx ? getEx(nx.exerciseId).name : 'siguiente')); }
-        else { startRest(ex.restSeconds > 0 ? ex.restSeconds : state.defaultRest, inf.name + ' (' + (st.side ? st.pairNum + ' ' + st.side : 'S' + (si + 1)) + ')'); toast('✅ ¡Serie completada! Iniciando descanso'); }
+        triggerPostSetRest(ei, si, true);
         drawApp(true);
       }
 
@@ -499,6 +703,11 @@
         return '<div class="card stack-3"><div class="row-start"><div><div style="font-weight:700;font-size:12px;color:#fff">' + title + '</div><div style="font-size:10px;color:var(--muted)">' + sub + '</div></div><div style="text-align:right;flex-shrink:0"><span style="font-size:9px;text-transform:uppercase;color:var(--dim);font-weight:700;display:block">8 sem.</span><span style="font-size:12px;font-weight:900;color:#e4e4e7">' + esc(fmt(tot)) + (unit ? ' ' + unit : '') + '</span></div></div><div class="chart-grid">' + cols + '</div></div>';
       }
 
+      function uniBtnLabel(isU, isG) {
+        if (!isU) return '🧍 Bilateral';
+        return isG ? '🦵 Bloque I→D' : '🦵 Izq/Der';
+      }
+
       function viewRoutines() {
         var wd = weeklyData();
         var h = '<div class="stack-4">' +
@@ -515,9 +724,10 @@
               var c = cfgs[j], ex = getEx(c.exerciseId);
               var isT = c.isTimed !== undefined ? c.isTimed : ex.isTimed;
               var isU = c.isUnilateral !== undefined ? c.isUnilateral : ex.isUnilateral;
+              var isG = isU && (c.sideGrouped !== undefined ? c.sideGrouped : ex.sideGrouped);
               var sn = Number(c.targetSets) || 2, rs = c.isSupersetWithNext ? 0 : (c.restSeconds !== undefined ? Number(c.restSeconds) : 60);
               var pSup = j > 0 && cfgs[j - 1] && cfgs[j - 1].isSupersetWithNext;
-              rows += '<div class="ex-preview' + ((c.isSupersetWithNext || pSup) ? ' super' : '') + '"><div class="row-between"><span class="truncate flex-1" style="font-weight:600;color:#fff">' + (j + 1) + '. ' + esc(ex.name) + '</span><div style="display:flex;align-items:center;gap:4px;flex-shrink:0">' + (c.isSupersetWithNext ? '<span class="badge b-super">⚡SUPER</span>' : '<span class="badge b-zinc">⏱️' + fmtRest(rs) + '</span>') + (isT ? '<span class="badge b-orange">⏳' + (c.targetSeconds || 30) + 's</span>' : '') + (isU ? '<span class="badge b-sky">🦵 ' + sn + '×lado</span>' : '<span class="badge b-lime">' + sn + 'x</span>') + '</div></div>' + (c.note ? '<span class="note-line">📌 ' + esc(c.note) + '</span>' : '') + '</div>';
+              rows += '<div class="ex-preview' + ((c.isSupersetWithNext || pSup) ? ' super' : '') + '"><div class="row-between"><span class="truncate flex-1" style="font-weight:600;color:#fff">' + (j + 1) + '. ' + esc(ex.name) + '</span><div style="display:flex;align-items:center;gap:4px;flex-shrink:0">' + (c.isSupersetWithNext ? '<span class="badge b-super">⚡SUPER</span>' : '<span class="badge b-zinc">⏱️' + fmtRest(rs) + '</span>') + (isT ? '<span class="badge b-orange">⏳' + (c.targetSeconds || 30) + 's</span>' : '') + (isU ? '<span class="badge b-sky">🦵 ' + sn + '×lado' + (isG ? ' I→D' : '') + '</span>' : '<span class="badge b-lime">' + sn + 'x</span>') + '</div></div>' + (c.note ? '<span class="note-line">📌 ' + esc(c.note) + '</span>' : '') + '</div>';
             }
             h += '<div class="card stack-3"><div class="row-start"><div class="min-w-0"><div style="font-weight:700;font-size:14px;color:#fff">' + esc(r.name) + '</div>' + (r.subtitle ? '<div style="font-size:11px;color:var(--lime);margin-top:2px">' + esc(r.subtitle) + '</div>' : '') + '</div><div style="display:flex;gap:5px;flex-shrink:0"><button class="btn-xs" data-act="edit-r" data-id="' + esc(r.id) + '" style="background:#27272a;color:var(--lime);border:1px solid #3f3f46;font-weight:800">✏️ Editar</button><button class="btn-xs" data-act="del-r" data-id="' + esc(r.id) + '" style="background:#27272a;color:var(--red);font-weight:800">✕</button></div></div><div class="stack-1">' + rows + '</div><button class="btn btn-lime" data-act="start-r" data-id="' + esc(r.id) + '">▶ Iniciar Rutina</button></div>';
           }
@@ -550,8 +760,8 @@
               tb += '<button type="button" class="btn-xs" data-act="ed-secs" data-ex="' + esc(ex.id) + '" data-val="' + sv + '" style="background:' + (on ? 'var(--orange)' : '#27272a') + ';color:' + (on ? '#09090b' : '#d4d4d8') + ';font-weight:800">' + sv + 's</button>';
             }
           }
-          out += '<div class="card" style="padding:11px;' + bSt + '"><div class="row-between" data-act="ed-tog" data-ex="' + esc(ex.id) + '" style="cursor:pointer"><div class="min-w-0 flex-1"><div style="font-weight:700;font-size:12px;color:#fff">' + esc(ex.name) + '</div><div class="row-wrap" style="margin-top:4px"><span class="badge ' + catCls(ex.category) + '">' + esc(ex.category) + '</span>' + (ex.isUnilateral ? '<span class="badge b-sky">🦵 Por lado</span>' : '') + (ex.isTimed ? '<span class="badge b-orange">⏳ Tiempo</span>' : '') + '</div></div><div style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex-shrink:0;background:' + (sel ? 'var(--lime)' : '#27272a') + ';color:' + (sel ? '#09090b' : '#a1a1aa') + '">' + (sel ? '#' + (idx + 1) : '+') + '</div></div>' +
-            (sel ? '<div class="stack-2" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><div><label style="display:block;font-size:10px;font-weight:700;color:var(--amber);margin-bottom:4px">📌 Nota (Series x Reps / Tiempo):</label><input type="text" class="input" data-in="ed-note" data-ex="' + esc(ex.id) + '" value="' + esc(c.note || '') + '" placeholder="Ej: 3 x 10-12" style="font-size:12px;padding:6px 9px;color:#fde68a;border-color:rgba(245,158,11,0.4)" /></div><div class="row-wrap" style="justify-content:space-between"><div style="display:flex;align-items:center;gap:6px"><span style="font-size:11px;font-weight:700;color:#d4d4d8">' + (c.isUnilateral ? 'Series × lado:' : 'Series:') + '</span><div style="display:flex;align-items:center;background:#09090b;border:1px solid #3f3f46;border-radius:8px;overflow:hidden"><button type="button" data-act="ed-sets" data-ex="' + esc(ex.id) + '" data-d="-1" style="width:28px;height:28px;font-weight:900;color:#d4d4d8">−</button><span style="padding:0 8px;font-weight:900;font-size:12px;color:var(--lime)">' + c.targetSets + '</span><button type="button" data-act="ed-sets" data-ex="' + esc(ex.id) + '" data-d="1" style="width:28px;height:28px;font-weight:900;color:#d4d4d8">+</button></div></div>' + (!c.isSupersetWithNext ? '<select class="select-mini" data-ch="ed-rest" data-ex="' + esc(ex.id) + '">' + ro + '</select>' : '') + '<button type="button" class="btn-xs" data-act="ed-uni" data-ex="' + esc(ex.id) + '" style="border:1px solid ' + (c.isUnilateral ? 'rgba(56,189,248,0.5);background:rgba(56,189,248,0.18);color:#7dd3fc' : '#3f3f46;background:#27272a;color:#a1a1aa') + ';font-weight:800">' + (c.isUnilateral ? '🦵 Izq/Der' : '🧍 Bilateral') + '</button><button type="button" class="btn-xs" data-act="ed-timed" data-ex="' + esc(ex.id) + '" style="border:1px solid ' + (c.isTimed ? 'rgba(251,146,60,0.5);background:rgba(251,146,60,0.18);color:#fdba74' : '#3f3f46;background:#27272a;color:#d4d4d8') + ';font-weight:800">' + (c.isTimed ? '⏳ Tiempo' : '🔢 Reps') + '</button><div style="display:flex;gap:4px"><button type="button" class="btn-xs" data-act="ed-move" data-ex="' + esc(ex.id) + '" data-d="-1" style="background:#27272a;font-weight:800;' + (idx === 0 ? 'opacity:0.3' : '') + '">↑</button><button type="button" class="btn-xs" data-act="ed-move" data-ex="' + esc(ex.id) + '" data-d="1" style="background:#27272a;font-weight:800;' + (idx === state.editor.configs.length - 1 ? 'opacity:0.3' : '') + '">↓</button></div></div>' + (c.isTimed ? '<div class="row-between" style="background:#09090b;border:1px solid rgba(251,146,60,0.3);border-radius:8px;padding:6px 9px"><span style="font-size:11px;color:#fdba74;font-weight:700">Segundos:</span><div class="row-wrap" style="gap:4px">' + tb + '</div></div>' : '') + (notLast ? '<button type="button" class="btn btn-xs" data-act="ed-super" data-ex="' + esc(ex.id) + '" style="width:100%;justify-content:space-between;padding:6px 10px;border:1px solid ' + (c.isSupersetWithNext ? 'var(--sky);background:var(--sky);color:#09090b' : '#3f3f46;background:#09090b;color:var(--sky)') + ';font-weight:800"><span class="truncate">⚡ Superserie con #' + (idx + 2) + ' (' + esc(nxt.name) + ')</span><span style="flex-shrink:0">' + (c.isSupersetWithNext ? 'SÍ ✓' : 'Unir') + '</span></button>' : '') + '</div>' : '') + '</div>';
+          out += '<div class="card" style="padding:11px;' + bSt + '"><div class="row-between" data-act="ed-tog" data-ex="' + esc(ex.id) + '" style="cursor:pointer"><div class="min-w-0 flex-1"><div style="font-weight:700;font-size:12px;color:#fff">' + esc(ex.name) + '</div><div class="row-wrap" style="margin-top:4px"><span class="badge ' + catCls(ex.category) + '">' + esc(ex.category) + '</span>' + (ex.isUnilateral ? '<span class="badge b-sky">🦵 ' + (ex.sideGrouped ? 'Bloque I→D' : 'Por lado') + '</span>' : '') + (ex.isTimed ? '<span class="badge b-orange">⏳ Tiempo</span>' : '') + '</div></div><div style="width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex-shrink:0;background:' + (sel ? 'var(--lime)' : '#27272a') + ';color:' + (sel ? '#09090b' : '#a1a1aa') + '">' + (sel ? '#' + (idx + 1) : '+') + '</div></div>' +
+            (sel ? '<div class="stack-2" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><div><label style="display:block;font-size:10px;font-weight:700;color:var(--amber);margin-bottom:4px">📌 Nota (Series x Reps / Tiempo):</label><input type="text" class="input" data-in="ed-note" data-ex="' + esc(ex.id) + '" value="' + esc(c.note || '') + '" placeholder="Ej: 3 x 10-12" style="font-size:12px;padding:6px 9px;color:#fde68a;border-color:rgba(245,158,11,0.4)" /></div><div class="row-wrap" style="justify-content:space-between"><div style="display:flex;align-items:center;gap:6px"><span style="font-size:11px;font-weight:700;color:#d4d4d8">' + (c.isUnilateral ? 'Series × lado:' : 'Series:') + '</span><div style="display:flex;align-items:center;background:#09090b;border:1px solid #3f3f46;border-radius:8px;overflow:hidden"><button type="button" data-act="ed-sets" data-ex="' + esc(ex.id) + '" data-d="-1" style="width:28px;height:28px;font-weight:900;color:#d4d4d8">−</button><span style="padding:0 8px;font-weight:900;font-size:12px;color:var(--lime)">' + c.targetSets + '</span><button type="button" data-act="ed-sets" data-ex="' + esc(ex.id) + '" data-d="1" style="width:28px;height:28px;font-weight:900;color:#d4d4d8">+</button></div></div>' + (!c.isSupersetWithNext ? '<select class="select-mini" data-ch="ed-rest" data-ex="' + esc(ex.id) + '">' + ro + '</select>' : '') + '<button type="button" class="btn-xs" data-act="ed-uni" data-ex="' + esc(ex.id) + '" style="border:1px solid ' + (c.isUnilateral ? 'rgba(56,189,248,0.5);background:rgba(56,189,248,0.18);color:#7dd3fc' : '#3f3f46;background:#27272a;color:#a1a1aa') + ';font-weight:800">' + uniBtnLabel(c.isUnilateral, c.sideGrouped) + '</button><button type="button" class="btn-xs" data-act="ed-timed" data-ex="' + esc(ex.id) + '" style="border:1px solid ' + (c.isTimed ? 'rgba(251,146,60,0.5);background:rgba(251,146,60,0.18);color:#fdba74' : '#3f3f46;background:#27272a;color:#d4d4d8') + ';font-weight:800">' + (c.isTimed ? '⏳ Tiempo' : '🔢 Reps') + '</button><div style="display:flex;gap:4px"><button type="button" class="btn-xs" data-act="ed-move" data-ex="' + esc(ex.id) + '" data-d="-1" style="background:#27272a;font-weight:800;' + (idx === 0 ? 'opacity:0.3' : '') + '">↑</button><button type="button" class="btn-xs" data-act="ed-move" data-ex="' + esc(ex.id) + '" data-d="1" style="background:#27272a;font-weight:800;' + (idx === state.editor.configs.length - 1 ? 'opacity:0.3' : '') + '">↓</button></div></div>' + (c.isTimed ? '<div class="row-between" style="background:#09090b;border:1px solid rgba(251,146,60,0.3);border-radius:8px;padding:6px 9px"><span style="font-size:11px;color:#fdba74;font-weight:700">Segundos:</span><div class="row-wrap" style="gap:4px">' + tb + '</div></div>' : '') + (notLast ? '<button type="button" class="btn btn-xs" data-act="ed-super" data-ex="' + esc(ex.id) + '" style="width:100%;justify-content:space-between;padding:6px 10px;border:1px solid ' + (c.isSupersetWithNext ? 'var(--sky);background:var(--sky);color:#09090b' : '#3f3f46;background:#09090b;color:var(--sky)') + ';font-weight:800"><span class="truncate">⚡ Superserie con #' + (idx + 2) + ' (' + esc(nxt.name) + ')</span><span style="flex-shrink:0">' + (c.isSupersetWithNext ? 'SÍ ✓' : 'Unir') + '</span></button>' : '') + '</div>' : '') + '</div>';
         }
         return out;
       }
@@ -594,7 +804,7 @@
         var h = '<div class="stack-3"><div class="sticky-bar stack-2"><div class="row-between"><div class="min-w-0 flex-1"><div style="display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:99px;background:var(--lime);flex-shrink:0"></span><span class="truncate" style="font-weight:800;font-size:12px;color:#fff">' + esc(w.routineName) + '</span></div><div style="font-size:10px;color:var(--muted)">Inicio: ' + fmtTime(w.startedAt) + ' • Solo se guarda lo marcado ✓</div></div><button class="btn btn-lime btn-sm" data-act="fin-w" style="font-weight:900">Finalizar</button></div><div class="grid-3"><div class="stat-box" style="padding:5px"><span class="stat-label text-orange">⏱️ Tiempo</span><span id="clk-main" class="stat-val sm mono text-white">' + fmtClock(el) + '</span></div><div class="stat-box" style="padding:5px"><span class="stat-label">Vol. Hecho</span><span id="lv-vol" class="stat-val sm text-lime">' + st.v + ' kg</span></div><div class="stat-box" style="padding:5px"><span class="stat-label">Series ✓</span><span id="lv-sets" class="stat-val sm text-sky">' + st.d + '/' + st.t + '</span></div></div></div><div class="stack-3">';
 
         for (var i = 0; i < w.exercises.length; i++) {
-          var ex = w.exercises[i], inf = getEx(ex.exerciseId), isT = Boolean(ex.isTimed), isU = Boolean(ex.isUnilateral), isS = Boolean(ex.isSupersetWithNext);
+          var ex = w.exercises[i], inf = getEx(ex.exerciseId), isT = Boolean(ex.isTimed), isU = Boolean(ex.isUnilateral), isG = Boolean(isU && ex.sideGrouped), isS = Boolean(ex.isSupersetWithNext);
           var pS = i > 0 && w.exercises[i - 1] && w.exercises[i - 1].isSupersetWithNext, nL = i < w.exercises.length - 1;
           var ev = 0, es = 0, dc = 0;
           for (var j = 0; j < ex.sets.length; j++) if (ex.sets[j].completed) { dc++; if (isT) es += parseInt(ex.sets[j].reps, 10) || 0; else ev += (parseFloat(ex.sets[j].weight) || 0) * (parseFloat(ex.sets[j].reps) || 0); }
@@ -614,7 +824,7 @@
               ) +
               '<button type="button" class="check-btn' + (s.completed ? ' done' : '') + '" data-act="tog-s" data-ei="' + i + '" data-si="' + si + '">✓</button></div><div class="set-prev"><span class="truncate">' + (ph ? (isT ? 'Anterior (' + stxt + '): ' + ph.r + 's' : 'Anterior (' + stxt + '): ' + ph.w + 'kg × ' + ph.r) : 'Sin registro previo (' + stxt + ')') + '</span>' + (ph ? '<button type="button" data-act="cp-p" data-ei="' + i + '" data-si="' + si + '" data-w="' + ph.w + '" data-r="' + ph.r + '" style="color:var(--muted);text-decoration:underline;font-size:10px;flex-shrink:0;margin-left:8px">Copiar</button>' : '') + '</div></div>';
           }
-          h += '<div class="card stack-2 ' + cCls + '"><div class="stack-2"><div class="row-start"><div style="font-weight:700;font-size:14px;color:var(--sky);flex:1;min-width:0">' + (i + 1) + '. ' + esc(inf.name) + '</div><span id="exb-' + i + '" class="badge ' + (dc > 0 ? 'b-lime-ok' : 'b-zinc') + '">' + (dc === 0 ? 'Sin hacer' : (isT ? '⏳ ' + es + 's ✓' : (Math.round(ev * 10) / 10) + ' kg ✓')) + '</span></div><div class="note-box"><span>📌</span><input type="text" data-in="lv-note" data-ei="' + i + '" value="' + esc(ex.note || '') + '" placeholder="Añadir nota (series x reps...)" /></div><div class="row-wrap" style="justify-content:space-between"><div class="row-wrap"><button type="button" class="btn-xs" data-act="lv-uni" data-ei="' + i + '" style="border:1px solid ' + (isU ? 'rgba(56,189,248,0.5);background:rgba(56,189,248,0.18);color:#7dd3fc' : 'var(--border);background:#09090b;color:var(--muted)') + ';font-weight:700">' + (isU ? '🦵 Izq/Der ON' : '🧍 Bilateral') + '</button><button type="button" class="btn-xs" data-act="lv-tim" data-ei="' + i + '" style="border:1px solid ' + (isT ? 'rgba(251,146,60,0.45);background:rgba(251,146,60,0.15);color:#fdba74' : 'var(--border);background:#09090b;color:var(--muted)') + ';font-weight:700">' + (isT ? '⏳ Tiempo' : '🔢 Reps') + '</button>' + (nL ? '<button type="button" class="btn-xs" data-act="lv-sup" data-ei="' + i + '" style="border:1px solid ' + (isS ? 'var(--sky);background:var(--sky);color:#09090b' : 'var(--border);background:#09090b;color:var(--muted)') + ';font-weight:700">⚡ ' + (isS ? 'Super (0s)' : '+ Super') + '</button>' : '') + '</div>' + (!isS ? '<select class="select-mini" data-ch="lv-rest" data-ei="' + i + '">' + ro + '</select>' : '<span class="text-sky" style="font-size:10px;font-weight:700">Sin descanso (0s)</span>') + '</div></div><div class="set-cols" style="color:' + (isT ? 'var(--orange)' : 'var(--muted)') + '"><div>Lado</div><div>' + (isT ? 'Segs' : 'Kg') + '</div><div>' + (isT ? 'Timer' : 'Reps') + '</div><div>OK</div></div><div class="stack-2">' + sH + '</div><button type="button" class="btn btn-dark" data-act="add-s" data-ei="' + i + '" style="padding:8px">' + (isU ? '+ Añadir Par de Series (IZQ + DER)' : '+ Añadir Serie Extra') + '</button></div>';
+          h += '<div class="card stack-2 ' + cCls + '"><div class="stack-2"><div class="row-start"><div style="font-weight:700;font-size:14px;color:var(--sky);flex:1;min-width:0">' + (i + 1) + '. ' + esc(inf.name) + '</div><span id="exb-' + i + '" class="badge ' + (dc > 0 ? 'b-lime-ok' : 'b-zinc') + '">' + (dc === 0 ? 'Sin hacer' : (isT ? '⏳ ' + es + 's ✓' : (Math.round(ev * 10) / 10) + ' kg ✓')) + '</span></div><div class="note-box"><span>📌</span><input type="text" data-in="lv-note" data-ei="' + i + '" value="' + esc(ex.note || '') + '" placeholder="Añadir nota (series x reps...)" /></div><div class="row-wrap" style="justify-content:space-between"><div class="row-wrap"><button type="button" class="btn-xs" data-act="lv-uni" data-ei="' + i + '" style="border:1px solid ' + (isU ? 'rgba(56,189,248,0.5);background:rgba(56,189,248,0.18);color:#7dd3fc' : 'var(--border);background:#09090b;color:var(--muted)') + ';font-weight:700">' + uniBtnLabel(isU, isG) + '</button><button type="button" class="btn-xs" data-act="lv-tim" data-ei="' + i + '" style="border:1px solid ' + (isT ? 'rgba(251,146,60,0.45);background:rgba(251,146,60,0.15);color:#fdba74' : 'var(--border);background:#09090b;color:var(--muted)') + ';font-weight:700">' + (isT ? '⏳ Tiempo' : '🔢 Reps') + '</button>' + (nL ? '<button type="button" class="btn-xs" data-act="lv-sup" data-ei="' + i + '" style="border:1px solid ' + (isS ? 'var(--sky);background:var(--sky);color:#09090b' : 'var(--border);background:#09090b;color:var(--muted)') + ';font-weight:700">⚡ ' + (isS ? 'Super (0s)' : '+ Super') + '</button>' : '') + '</div>' + (!isS ? '<select class="select-mini" data-ch="lv-rest" data-ei="' + i + '">' + ro + '</select>' : '<span class="text-sky" style="font-size:10px;font-weight:700">Sin descanso (0s)</span>') + '</div></div><div class="set-cols" style="color:' + (isT ? 'var(--orange)' : 'var(--muted)') + '"><div>Lado</div><div>' + (isT ? 'Segs' : 'Kg') + '</div><div>' + (isT ? 'Timer' : 'Reps') + '</div><div>OK</div></div><div class="stack-2">' + sH + '</div><button type="button" class="btn btn-dark" data-act="add-s" data-ei="' + i + '" style="padding:8px">' + (isU ? '+ Añadir Par de Series (IZQ + DER)' : '+ Añadir Serie Extra') + '</button></div>';
         }
         return h + '</div><div class="stack-2" style="padding-top:6px"><button type="button" class="btn btn-sky-soft" data-act="open-add-ex">+ Añadir Ejercicio a esta Sesión</button><button type="button" id="fin-btn" class="btn btn-lime" data-act="fin-w" style="padding:13px;font-size:13px;font-weight:900">🛑 Finalizar y Guardar (' + st.d + ' series ✓)</button><button type="button" class="btn btn-danger-soft" data-act="can-w">Descartar Entrenamiento</button></div></div>';
       }
@@ -646,7 +856,10 @@
       }
 
       function viewSettings() {
-        return '<div class="stack-4"><div><div style="font-size:16px;font-weight:800;color:#fff">Ajustes y Respaldo</div><div style="font-size:11px;color:var(--muted)">Versión 3.8 — 100% Autónoma (Sin dependencias externas)</div></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">🔊 Probar Pitido (Sin cortar Música/Podcast)</div><button class="btn btn-orange" data-act="test-beep">🔊 Probar Pitido ahora</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">➕ Crear Ejercicio Propio</div><button class="btn btn-sky" data-act="open-new-ex">+ Crear Ejercicio Nuevo</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">📋 Restaurar Rutina A y Rutina B</div><button class="btn btn-dark" data-act="restore-def" style="color:var(--lime);border:1px solid #3f3f46">🔄 Restaurar Rutina A y Rutina B</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Copia de Seguridad (.JSON)</div><button class="btn btn-lime" data-act="exp-json">⬇️ Exportar Datos (.json)</button><input type="file" id="imp-file" accept=".json,application/json" style="display:none" /><button class="btn btn-sky" data-act="imp-json">⬆️ Importar Datos (.json)</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Actualizar Caché</div><button class="btn btn-dark" data-act="reload-app">🔄 Forzar recarga (v3.8)</button></div></div>';
+        var isPb = state.audioMode !== 'ambient';
+        return '<div class="stack-4"><div><div style="font-size:16px;font-weight:800;color:#fff">Ajustes y Respaldo</div><div style="font-size:11px;color:var(--muted)">Versión 3.9 — 100% Autónoma (Sin dependencias externas)</div></div>' +
+          '<div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">🔊 Sonido de Pitidos y Descansos</div><div class="grid-2"><button type="button" class="btn btn-sm" data-act="set-audio" data-mode="playback" style="width:100%;border:1px solid ' + (isPb ? 'var(--lime);background:rgba(164,255,0,0.18);color:var(--lime)' : 'var(--border);background:#09090b;color:var(--muted)') + '">🔔 Sonar en Silencio</button><button type="button" class="btn btn-sm" data-act="set-audio" data-mode="ambient" style="width:100%;border:1px solid ' + (!isPb ? 'var(--sky);background:rgba(56,189,248,0.18);color:#7dd3fc' : 'var(--border);background:#09090b;color:var(--muted)') + '">🎵 No cortar Música</button></div><div style="font-size:10px;color:var(--muted);line-height:1.35">' + (isPb ? 'Suena en iPhone aunque el modo silencio esté activado (puede pausar música/podcasts).' : 'Se mezcla con música/podcasts sin cortarlos. En iPhone requiere tener desactivado el modo silencio.') + '</div><button class="btn btn-orange" data-act="test-beep">🔊 Probar Pitido ahora</button></div>' +
+          '<div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">➕ Crear Ejercicio Propio</div><button class="btn btn-sky" data-act="open-new-ex">+ Crear Ejercicio Nuevo</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">📋 Restaurar Rutina A y Rutina B</div><button class="btn btn-dark" data-act="restore-def" style="color:var(--lime);border:1px solid #3f3f46">🔄 Restaurar Rutina A y Rutina B</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Copia de Seguridad (.JSON)</div><button class="btn btn-lime" data-act="exp-json">⬇️ Exportar Datos (.json)</button><input type="file" id="imp-file" accept=".json,application/json" style="display:none" /><button class="btn btn-sky" data-act="imp-json">⬆️ Importar Datos (.json)</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Actualizar Caché</div><button class="btn btn-dark" data-act="reload-app">🔄 Forzar recarga (v3.9)</button></div></div>';
       }
 
       function drawModal() {
@@ -670,7 +883,7 @@
         var el = state.activeWorkout ? Math.max(0, Math.floor((Date.now() - new Date(state.activeWorkout.startedAt).getTime()) / 1000)) : 0;
         var body = state.tab === 'routines' ? (state.editor.active ? viewEditor() : viewRoutines()) : (state.tab === 'workout' ? viewWorkout() : (state.tab === 'history' ? viewHistory() : viewSettings()));
         document.getElementById('app').innerHTML =
-          '<header class="header"><div class="brand"><div class="logo">P</div><h1 class="brand-title">PulseLift</h1><span class="ver-badge">v3.8</span></div><div class="header-actions"><button id="wake-btn" class="pill-btn' + (state.wakeOn ? ' amber' : '') + '" data-act="wake">' + (state.wakeOn ? '☀️ ON' : '🌙 Lock') + '</button>' + (state.activeWorkout && state.tab !== 'workout' ? '<button id="clk-hdr" class="pill-btn lime" data-act="go-tab" data-tab="workout">⏱️ ' + fmtClock(el) + '</button>' : '') + '</div></header>' +
+          '<header class="header"><div class="brand"><div class="logo">P</div><h1 class="brand-title">PulseLift</h1><span class="ver-badge">v3.9</span></div><div class="header-actions"><button id="wake-btn" class="pill-btn' + (state.wakeOn ? ' amber' : '') + '" data-act="wake">' + (state.wakeOn ? '☀️ ON' : '🌙 Lock') + '</button>' + (state.activeWorkout && state.tab !== 'workout' ? '<button id="clk-hdr" class="pill-btn lime" data-act="go-tab" data-tab="workout">⏱️ ' + fmtClock(el) + '</button>' : '') + '</div></header>' +
           '<main class="main">' + body + '</main>' +
           '<nav class="bottom-nav"><button class="nav-btn' + (state.tab === 'routines' ? ' active' : '') + '" data-act="go-tab" data-tab="routines"><span class="nav-ico">📋</span><span class="nav-txt">Rutinas</span></button><button class="nav-btn' + (state.tab === 'workout' ? ' active' : '') + '" data-act="go-tab" data-tab="workout">' + (state.activeWorkout ? '<span class="active-dot"></span>' : '') + '<span class="nav-ico">🏋️</span><span class="nav-txt">Entreno</span></button><button class="nav-btn' + (state.tab === 'history' ? ' active' : '') + '" data-act="go-tab" data-tab="history"><span class="nav-ico">📈</span><span class="nav-txt">Historial</span></button><button class="nav-btn' + (state.tab === 'settings' ? ' active' : '') + '" data-act="go-tab" data-tab="settings"><span class="nav-ico">⚙️</span><span class="nav-txt">Ajustes</span></button></nav>';
         drawFloat(); drawModal();
@@ -683,7 +896,7 @@
         var a = el.getAttribute('data-act');
         if (a === 'go-tab') { var t = el.getAttribute('data-tab'); if (t === 'routines') state.editor.active = false; state.tab = t; drawApp(false); }
         else if (a === 'wake') { state.wakeOn ? relWake() : reqWake(false); }
-        else if (a === 'close-m') { startKeepAlive(); state.modal = null; drawModal(); }
+        else if (a === 'close-m') { unlockAudio(); state.modal = null; drawModal(); }
         else if (a === 'new-r') { state.editor = { active: true, id: null, name: '', subtitle: '', configs: [], cat: 'Todas', query: '' }; drawApp(false); }
         else if (a === 'edit-r') {
           var id = el.getAttribute('data-id'), r = null;
@@ -699,10 +912,19 @@
           var sid = el.getAttribute('data-id'), ro = null;
           for (var j = 0; j < state.routines.length; j++) if (state.routines[j].id === sid) { ro = state.routines[j]; break; }
           if (!ro) return;
-          startKeepAlive();
+          unlockAudio();
           var exs = (ro.exerciseConfigs || []).map(function (c) {
-            var inf = getEx(c.exerciseId), isT = c.isTimed !== undefined ? Boolean(c.isTimed) : Boolean(inf.isTimed), isU = c.isUnilateral !== undefined ? Boolean(c.isUnilateral) : Boolean(inf.isUnilateral), isS = Boolean(c.isSupersetWithNext);
-            return { exerciseId: c.exerciseId, isTimed: isT, isUnilateral: isU, isSupersetWithNext: isS, restSeconds: isS ? 0 : (c.restSeconds !== undefined ? Number(c.restSeconds) : state.defaultRest), note: c.note || '', sets: mkSets(c.exerciseId, Number(c.targetSets) || 2, isT, isU, Number(c.targetSeconds) || inf.defaultDuration || 30, Number(c.defaultReps) || 10) };
+            var inf = getEx(c.exerciseId);
+            var isT = c.isTimed !== undefined ? Boolean(c.isTimed) : Boolean(inf.isTimed);
+            var isU = c.isUnilateral !== undefined ? Boolean(c.isUnilateral) : Boolean(inf.isUnilateral);
+            var isG = Boolean(isU && (c.sideGrouped !== undefined ? c.sideGrouped : inf.sideGrouped));
+            var isS = Boolean(c.isSupersetWithNext);
+            return {
+              exerciseId: c.exerciseId, isTimed: isT, isUnilateral: isU, sideGrouped: isG, isSupersetWithNext: isS,
+              restSeconds: isS ? 0 : (c.restSeconds !== undefined ? Number(c.restSeconds) : state.defaultRest),
+              note: c.note || '',
+              sets: mkSets(c.exerciseId, Number(c.targetSets) || 2, isT, isU, Number(c.targetSeconds) || inf.defaultDuration || 30, Number(c.defaultReps) || 10, isG)
+            };
           });
           state.activeWorkout = { id: 'w_' + Date.now(), routineId: ro.id, routineName: ro.name, startedAt: new Date().toISOString(), exercises: exs };
           saveA(); state.tab = 'workout'; reqWake(true);
@@ -714,14 +936,23 @@
           var eid = el.getAttribute('data-ex'), ix = -1;
           for (var k = 0; k < state.editor.configs.length; k++) if (state.editor.configs[k].exerciseId === eid) { ix = k; break; }
           if (ix !== -1) state.editor.configs.splice(ix, 1);
-          else { var inf2 = getEx(eid); state.editor.configs.push({ exerciseId: eid, targetSets: 3, defaultReps: 10, isUnilateral: Boolean(inf2.isUnilateral), isSupersetWithNext: false, isTimed: Boolean(inf2.isTimed), targetSeconds: inf2.defaultDuration || 30, restSeconds: 60, note: '' }); }
+          else { var inf2 = getEx(eid); state.editor.configs.push({ exerciseId: eid, targetSets: 3, defaultReps: 10, isUnilateral: Boolean(inf2.isUnilateral), sideGrouped: Boolean(inf2.isUnilateral && inf2.sideGrouped), isSupersetWithNext: false, isTimed: Boolean(inf2.isTimed), targetSeconds: inf2.defaultDuration || 30, restSeconds: 60, note: '' }); }
           drawApp(true);
         } else if (a === 'ed-sets') {
           var ex1 = el.getAttribute('data-ex'), d1 = Number(el.getAttribute('data-d'));
           state.editor.configs.forEach(function (c) { if (c.exerciseId === ex1) c.targetSets = Math.max(1, Math.min(10, (Number(c.targetSets) || 2) + d1)); });
           drawApp(true);
-        } else if (a === 'ed-uni') { var ex2 = el.getAttribute('data-ex'); state.editor.configs.forEach(function (c) { if (c.exerciseId === ex2) c.isUnilateral = !c.isUnilateral; }); drawApp(true); }
-        else if (a === 'ed-timed') { var ex3 = el.getAttribute('data-ex'); state.editor.configs.forEach(function (c) { if (c.exerciseId === ex3) c.isTimed = !c.isTimed; }); drawApp(true); }
+        } else if (a === 'ed-uni') {
+          var ex2 = el.getAttribute('data-ex');
+          state.editor.configs.forEach(function (c) {
+            if (c.exerciseId === ex2) {
+              if (!c.isUnilateral) { c.isUnilateral = true; c.sideGrouped = false; }
+              else if (!c.sideGrouped) { c.sideGrouped = true; }
+              else { c.isUnilateral = false; c.sideGrouped = false; }
+            }
+          });
+          drawApp(true);
+        } else if (a === 'ed-timed') { var ex3 = el.getAttribute('data-ex'); state.editor.configs.forEach(function (c) { if (c.exerciseId === ex3) c.isTimed = !c.isTimed; }); drawApp(true); }
         else if (a === 'ed-secs') { var ex4 = el.getAttribute('data-ex'), sv = Number(el.getAttribute('data-val')); state.editor.configs.forEach(function (c) { if (c.exerciseId === ex4) c.targetSeconds = sv; }); drawApp(true); }
         else if (a === 'ed-super') { var ex5 = el.getAttribute('data-ex'); state.editor.configs.forEach(function (c) { if (c.exerciseId === ex5) { c.isSupersetWithNext = !c.isSupersetWithNext; c.restSeconds = c.isSupersetWithNext ? 0 : (c.restSeconds || 60); } }); drawApp(true); }
         else if (a === 'ed-move') {
@@ -734,7 +965,7 @@
           if (!state.editor.configs.length) { toast('Selecciona al menos 1 ejercicio'); return; }
           var cl = state.editor.configs.map(function (c, ix) {
             var sp = ix === state.editor.configs.length - 1 ? false : Boolean(c.isSupersetWithNext);
-            return { exerciseId: c.exerciseId, targetSets: Number(c.targetSets) || 2, defaultReps: Number(c.defaultReps) || 10, isUnilateral: Boolean(c.isUnilateral), isSupersetWithNext: sp, isTimed: Boolean(c.isTimed), targetSeconds: Number(c.targetSeconds) || 30, restSeconds: sp ? 0 : (Number(c.restSeconds) || 60), note: (c.note || '').trim() };
+            return { exerciseId: c.exerciseId, targetSets: Number(c.targetSets) || 2, defaultReps: Number(c.defaultReps) || 10, isUnilateral: Boolean(c.isUnilateral), sideGrouped: Boolean(c.isUnilateral && c.sideGrouped), isSupersetWithNext: sp, isTimed: Boolean(c.isTimed), targetSeconds: Number(c.targetSeconds) || 30, restSeconds: sp ? 0 : (Number(c.restSeconds) || 60), note: (c.note || '').trim() };
           });
           if (state.editor.id) {
             for (var q = 0; q < state.routines.length; q++) if (state.routines[q].id === state.editor.id) { state.routines[q].name = state.editor.name.trim(); state.routines[q].subtitle = state.editor.subtitle.trim(); state.routines[q].exerciseConfigs = cl; }
@@ -745,42 +976,59 @@
           }
           saveR(); state.editor.active = false; drawApp(false);
         } else if (a === 'tog-s') {
-          startKeepAlive();
+          unlockAudio();
           var ei = Number(el.getAttribute('data-ei')), si = Number(el.getAttribute('data-si'));
           var exI = state.activeWorkout && state.activeWorkout.exercises[ei], sO = exI && exI.sets[si];
           if (!exI || !sO) return;
           if (state.exTimer.running && state.exTimer.exIdx === ei && state.exTimer.sIdx === si) stopExT();
           sO.completed = !sO.completed; saveA();
-          if (sO.completed) {
-            var nf = getEx(exI.exerciseId);
-            if (sO.side === 'IZQ') { startRest(10, '🦵 Cambio a lado DERECHO (' + sO.pairNum + ' DER)'); toast('🦵 Lado IZQ hecho → Haz el DERECHO'); }
-            else if (exI.isSupersetWithNext) { stopRest(); var nx = state.activeWorkout.exercises[ei + 1]; toast('⚡ SUPERSERIE (0s) → ' + (nx ? getEx(nx.exerciseId).name : 'siguiente')); }
-            else { startRest(exI.restSeconds > 0 ? exI.restSeconds : state.defaultRest, nf.name + ' (' + (sO.side ? sO.pairNum + ' ' + sO.side : 'S' + (si + 1)) + ')'); }
-          }
+          if (sO.completed) triggerPostSetRest(ei, si, false);
           drawApp(true);
         } else if (a === 'go-ext') { startExT(Number(el.getAttribute('data-ei')), Number(el.getAttribute('data-si'))); }
-        else if (a === 'ex-pause') { startKeepAlive(); if (state.exTimer.running) { if (state.exTimer.paused) { state.exTimer.paused = false; state.exTimer.end = Date.now() + state.exTimer.rem * 1000; } else { state.exTimer.paused = true; state.exTimer.end = null; } drawFloat(); } }
-        else if (a === 'ex-add15') { startKeepAlive(); if (state.exTimer.running) { state.exTimer.rem += 15; state.exTimer.total = Math.max(state.exTimer.total, state.exTimer.rem); if (!state.exTimer.paused) state.exTimer.end = Date.now() + state.exTimer.rem * 1000; drawFloat(); } }
+        else if (a === 'ex-pause') { unlockAudio(); if (state.exTimer.running) { if (state.exTimer.paused) { state.exTimer.paused = false; state.exTimer.end = Date.now() + state.exTimer.rem * 1000; startKeepAlive(); } else { state.exTimer.paused = true; state.exTimer.end = null; } drawFloat(); } }
+        else if (a === 'ex-add15') { unlockAudio(); if (state.exTimer.running) { state.exTimer.rem += 15; state.exTimer.total = Math.max(state.exTimer.total, state.exTimer.rem); if (!state.exTimer.paused) state.exTimer.end = Date.now() + state.exTimer.rem * 1000; drawFloat(); } }
         else if (a === 'ex-done') { var ce = state.exTimer.exIdx, cs = state.exTimer.sIdx; stopExT(); if (ce !== null && cs !== null) finishTimedAuto(ce, cs); }
-        else if (a === 'r-sub15' || a === 'r-add15') { startKeepAlive(); if (state.restTimer.running) { state.restTimer.rem = Math.max(0, state.restTimer.rem + (a === 'r-add15' ? 15 : -15)); state.restTimer.total = Math.max(state.restTimer.total, state.restTimer.rem); state.restTimer.end = Date.now() + state.restTimer.rem * 1000; drawFloat(); } }
+        else if (a === 'r-sub15' || a === 'r-add15') { unlockAudio(); if (state.restTimer.running) { state.restTimer.rem = Math.max(0, state.restTimer.rem + (a === 'r-add15' ? 15 : -15)); state.restTimer.total = Math.max(state.restTimer.total, state.restTimer.rem); state.restTimer.end = Date.now() + state.restTimer.rem * 1000; drawFloat(); } }
         else if (a === 'r-stop') { stopRest(); }
         else if (a === 'cp-p') { var ce1 = Number(el.getAttribute('data-ei')), cs1 = Number(el.getAttribute('data-si')), cx = state.activeWorkout && state.activeWorkout.exercises[ce1]; if (cx && cx.sets[cs1]) { cx.sets[cs1].weight = el.getAttribute('data-w'); cx.sets[cs1].reps = el.getAttribute('data-r'); saveA(); drawApp(true); } }
         else if (a === 'add-s') {
           var ae = Number(el.getAttribute('data-ei')), ax = state.activeWorkout && state.activeWorkout.exercises[ae]; if (!ax) return;
           var ls = ax.sets[ax.sets.length - 1], cw = ls ? ls.weight : '0', cr = ls ? ls.reps : (ax.isTimed ? '30' : '10');
-          if (ax.isUnilateral) { var np = Math.floor(ax.sets.length / 2) + 1; ax.sets.push({ id: 's_' + Date.now() + '_i', pairNum: np, side: 'IZQ', weight: cw, reps: cr, completed: false }, { id: 's_' + Date.now() + '_d', pairNum: np, side: 'DER', weight: cw, reps: cr, completed: false }); }
-          else ax.sets.push({ id: 's_' + Date.now() + '_' + Math.random(), pairNum: ax.sets.length + 1, side: null, weight: cw, reps: cr, completed: false });
+          if (ax.isUnilateral && ax.sideGrouped) {
+            var cI = 0, cD = 0, lastI = -1;
+            for (var sIdx = 0; sIdx < ax.sets.length; sIdx++) {
+              if (ax.sets[sIdx].side === 'IZQ') { cI++; lastI = sIdx; }
+              else if (ax.sets[sIdx].side === 'DER') { cD++; }
+            }
+            ax.sets.splice(lastI + 1, 0, { id: 's_' + Date.now() + '_i', pairNum: cI + 1, side: 'IZQ', weight: cw, reps: cr, completed: false });
+            ax.sets.push({ id: 's_' + Date.now() + '_d', pairNum: cD + 1, side: 'DER', weight: cw, reps: cr, completed: false });
+          } else if (ax.isUnilateral) {
+            var np = Math.floor(ax.sets.length / 2) + 1;
+            ax.sets.push({ id: 's_' + Date.now() + '_i', pairNum: np, side: 'IZQ', weight: cw, reps: cr, completed: false }, { id: 's_' + Date.now() + '_d', pairNum: np, side: 'DER', weight: cw, reps: cr, completed: false });
+          } else {
+            ax.sets.push({ id: 's_' + Date.now() + '_' + Math.random(), pairNum: ax.sets.length + 1, side: null, weight: cw, reps: cr, completed: false });
+          }
           saveA(); drawApp(true);
         } else if (a === 'rm-s') {
           var re = Number(el.getAttribute('data-ei')), rs1 = Number(el.getAttribute('data-si')), rx = state.activeWorkout && state.activeWorkout.exercises[re];
           if (rx && rx.sets.length > 1) { rx.sets.splice(rs1, 1); saveA(); drawApp(true); }
         } else if (a === 'lv-uni') {
           var lu = Number(el.getAttribute('data-ei')), lx = state.activeWorkout && state.activeWorkout.exercises[lu]; if (!lx) return;
-          lx.isUnilateral = !lx.isUnilateral;
-          var bc = lx.isUnilateral ? Math.max(1, lx.sets.length) : Math.max(1, Math.ceil(lx.sets.length / 2)), f0 = lx.sets[0] || { weight: '0', reps: lx.isTimed ? '30' : '10' };
+          var wasU = Boolean(lx.isUnilateral), wasG = Boolean(lx.sideGrouped);
+          var bc = wasU ? Math.max(1, Math.ceil(lx.sets.length / 2)) : Math.max(1, lx.sets.length);
+          var f0 = lx.sets[0] || { weight: '0', reps: lx.isTimed ? '30' : '10' };
+          if (!wasU) { lx.isUnilateral = true; lx.sideGrouped = false; }
+          else if (!wasG) { lx.sideGrouped = true; }
+          else { lx.isUnilateral = false; lx.sideGrouped = false; }
           lx.sets = [];
-          if (lx.isUnilateral) { for (var p = 1; p <= bc; p++) lx.sets.push({ id: 's_' + Date.now() + p + 'i', pairNum: p, side: 'IZQ', weight: f0.weight, reps: f0.reps, completed: false }, { id: 's_' + Date.now() + p + 'd', pairNum: p, side: 'DER', weight: f0.weight, reps: f0.reps, completed: false }); }
-          else { for (var b = 1; b <= bc; b++) lx.sets.push({ id: 's_' + Date.now() + b, pairNum: b, side: null, weight: f0.weight, reps: f0.reps, completed: false }); }
+          if (lx.isUnilateral && lx.sideGrouped) {
+            for (var pi = 1; pi <= bc; pi++) lx.sets.push({ id: 's_' + Date.now() + pi + 'i', pairNum: pi, side: 'IZQ', weight: f0.weight, reps: f0.reps, completed: false });
+            for (var pd = 1; pd <= bc; pd++) lx.sets.push({ id: 's_' + Date.now() + pd + 'd', pairNum: pd, side: 'DER', weight: f0.weight, reps: f0.reps, completed: false });
+          } else if (lx.isUnilateral) {
+            for (var p = 1; p <= bc; p++) lx.sets.push({ id: 's_' + Date.now() + p + 'i', pairNum: p, side: 'IZQ', weight: f0.weight, reps: f0.reps, completed: false }, { id: 's_' + Date.now() + p + 'd', pairNum: p, side: 'DER', weight: f0.weight, reps: f0.reps, completed: false });
+          } else {
+            for (var b = 1; b <= bc; b++) lx.sets.push({ id: 's_' + Date.now() + b, pairNum: b, side: null, weight: f0.weight, reps: f0.reps, completed: false });
+          }
           saveA(); drawApp(true);
         } else if (a === 'lv-tim') {
           var lt = Number(el.getAttribute('data-ei')), tx = state.activeWorkout && state.activeWorkout.exercises[lt]; if (!tx) return;
@@ -793,7 +1041,8 @@
         } else if (a === 'open-add-ex') { state.modal = { type: 'addEx' }; drawModal(); }
         else if (a === 'add-ex-lv') {
           var axId = el.getAttribute('data-ex'), ai = getEx(axId);
-          state.activeWorkout.exercises.push({ exerciseId: axId, isTimed: Boolean(ai.isTimed), isUnilateral: Boolean(ai.isUnilateral), isSupersetWithNext: false, restSeconds: 60, note: '', sets: mkSets(axId, 3, Boolean(ai.isTimed), Boolean(ai.isUnilateral), ai.defaultDuration || 30, 10) });
+          var aiG = Boolean(ai.isUnilateral && ai.sideGrouped);
+          state.activeWorkout.exercises.push({ exerciseId: axId, isTimed: Boolean(ai.isTimed), isUnilateral: Boolean(ai.isUnilateral), sideGrouped: aiG, isSupersetWithNext: false, restSeconds: 60, note: '', sets: mkSets(axId, 3, Boolean(ai.isTimed), Boolean(ai.isUnilateral), ai.defaultDuration || 30, 10, aiG) });
           saveA(); state.modal = null; toast('Ejercicio añadido'); drawApp(true);
         } else if (a === 'fin-w') {
           if (!state.activeWorkout) return;
@@ -825,15 +1074,22 @@
         } else if (a === 'open-new-ex') { state.modal = { type: 'newEx' }; drawModal(); }
         else if (a === 'save-nx') {
           var nn = (document.getElementById('nx-n').value || '').trim(); if (!nn) { toast('Escribe el nombre'); return; }
-          var nx = { id: 'custom_' + Date.now(), name: nn, category: document.getElementById('nx-c').value, equipment: (document.getElementById('nx-e').value || '').trim() || 'Libre', isUnilateral: document.getElementById('nx-u').checked, isTimed: document.getElementById('nx-t').checked, defaultDuration: 30 };
+          var nx = { id: 'custom_' + Date.now(), name: nn, category: document.getElementById('nx-c').value, equipment: (document.getElementById('nx-e').value || '').trim() || 'Libre', isUnilateral: document.getElementById('nx-u').checked, sideGrouped: false, isTimed: document.getElementById('nx-t').checked, defaultDuration: 30 };
           state.customEx.unshift(nx); saveC();
-          if (state.editor.active) state.editor.configs.push({ exerciseId: nx.id, targetSets: 3, defaultReps: 10, isUnilateral: nx.isUnilateral, isSupersetWithNext: false, isTimed: nx.isTimed, targetSeconds: 30, restSeconds: 60, note: '' });
+          if (state.editor.active) state.editor.configs.push({ exerciseId: nx.id, targetSets: 3, defaultReps: 10, isUnilateral: nx.isUnilateral, sideGrouped: false, isSupersetWithNext: false, isTimed: nx.isTimed, targetSeconds: 30, restSeconds: 60, note: '' });
           state.modal = null; toast('✅ Ejercicio añadido'); drawApp(true);
-        } else if (a === 'test-beep') { startKeepAlive(); beep('alarm'); toast('🔔 Pitido reproducido'); }
-        else if (a === 'exp-json') {
+        } else if (a === 'set-audio') {
+          state.audioMode = el.getAttribute('data-mode') === 'ambient' ? 'ambient' : 'playback';
+          saveAudioMode(); applyAudioSession(); unlockAudio(); beep('tick');
+          toast(state.audioMode === 'playback' ? '🔔 Modo: Sonar en Silencio' : '🎵 Modo: No cortar Música');
+          drawApp(true);
+        } else if (a === 'test-beep') {
+          unlockAudio(); beep('alarm');
+          toast('🔔 Pitido reproducido');
+        } else if (a === 'exp-json') {
           var tv = state.history.reduce(function (ac, x) { return ac + (Number(x.totalVolume) || 0); }, 0);
-          var dt = { app: 'PulseLift PWA', version: '3.8.0', exportedAt: new Date().toISOString(), metrics: { totalSessions: state.history.length, totalVolumeKg: Math.round(tv * 10) / 10, totalRoutines: state.routines.length }, localStorageData: {} };
-          dt.localStorageData[KEYS.ROUTINES] = state.routines; dt.localStorageData[KEYS.HISTORY] = state.history; dt.localStorageData[KEYS.ACTIVE] = state.activeWorkout; dt.localStorageData[KEYS.REST] = state.defaultRest; dt.localStorageData[KEYS.CUSTOM_EX] = state.customEx;
+          var dt = { app: 'PulseLift PWA', version: '3.9.0', exportedAt: new Date().toISOString(), metrics: { totalSessions: state.history.length, totalVolumeKg: Math.round(tv * 10) / 10, totalRoutines: state.routines.length }, localStorageData: {} };
+          dt.localStorageData[KEYS.ROUTINES] = state.routines; dt.localStorageData[KEYS.HISTORY] = state.history; dt.localStorageData[KEYS.ACTIVE] = state.activeWorkout; dt.localStorageData[KEYS.REST] = state.defaultRest; dt.localStorageData[KEYS.CUSTOM_EX] = state.customEx; dt.localStorageData[KEYS.AUDIO_MODE] = state.audioMode;
           var bl = new Blob([JSON.stringify(dt, null, 2)], { type: 'application/json' }), u = URL.createObjectURL(bl), lk = document.createElement('a');
           lk.href = u; lk.download = 'pulselift_backup_' + new Date().toISOString().slice(0, 10) + '.json';
           document.body.appendChild(lk); lk.click(); document.body.removeChild(lk); URL.revokeObjectURL(u);
@@ -881,7 +1137,8 @@
               state.history = Array.isArray(hh) ? hh : [];
               state.activeWorkout = rt[KEYS.ACTIVE] || rt.activeWorkout || null;
               state.defaultRest = Number(rt[KEYS.REST]) || 60;
-              saveC(); saveR(); saveH(); saveA();
+              if (rt[KEYS.AUDIO_MODE] === 'ambient' || rt[KEYS.AUDIO_MODE] === 'playback') state.audioMode = rt[KEYS.AUDIO_MODE];
+              saveC(); saveR(); saveH(); saveA(); saveAudioMode();
               toast('Backup restaurado: ' + state.history.length + ' sesiones'); drawApp(false);
             } catch (err) { alert('Error al leer el JSON.'); }
             finally { el.value = ''; }
@@ -896,6 +1153,7 @@
       // 9. ARRANQUE PROTEGIDO
       try {
         loadState();
+        applyAudioSession();
         drawApp(false);
         window.__PL_OK = true;
       } catch (err) {
