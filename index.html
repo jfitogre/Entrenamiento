@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PulseLift" />
-  <title>PulseLift v3.9</title>
+  <title>PulseLift v3.10</title>
   <style>
     :root{--bg:#09090b;--card:#18181b;--border:#27272a;--text:#f4f4f5;--muted:#a1a1aa;--dim:#71717a;--lime:#a4ff00;--sky:#38bdf8;--orange:#fb923c;--amber:#fcd34d;--red:#f87171}
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -127,7 +127,7 @@
   <div id="app" class="app-shell">
     <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
       <div style="width:44px;height:44px;border-radius:12px;background:#a4ff00;color:#09090b;font-weight:900;font-size:20px;display:flex;align-items:center;justify-content:center;margin-bottom:12px">P</div>
-      <div style="font-weight:800;font-size:15px;color:#fff">Iniciando PulseLift v3.9...</div>
+      <div style="font-weight:800;font-size:15px;color:#fff">Iniciando PulseLift v3.10...</div>
       <div id="diag-box" style="margin-top:14px;font-size:12px;color:#fca5a5;max-width:320px;word-break:break-word"></div>
     </div>
   </div>
@@ -158,17 +158,17 @@
     (function () {
       'use strict';
 
-      // 1. MOTOR DE AUDIO ROBUSTO (WEB AUDIO + FALLBACK WAV EN MEMORIA)
-      var audioCtx = null, kaOsc = null, kaGain = null;
-      var wavUrls = { silent: null, tick: null, alarm: null };
-      var wavEl = null, wavUnlocked = false;
+      // 1. MOTOR DE AUDIO iOS-SAFE (NO CORTA VIDEO LITE Y SE RECUPERA TRAS VLC)
+      var audioCtx = null, ctxBroken = false, lastCtxTime = -1, lastCtxStamp = 0;
+      var wavUrls = { tick: null, alarm: null };
+      var wavEl = null;
 
-      var TICK_NOTES = [{ f: 880, d: 0, l: 0.12, v: 0.65 }];
+      var TICK_NOTES = [{ f: 880, d: 0, l: 0.12, v: 0.75 }];
       var ALARM_NOTES = [
-        { f: 1046.5, d: 0, l: 0.14, v: 0.85 },
-        { f: 1046.5, d: 0.18, l: 0.14, v: 0.85 },
-        { f: 1046.5, d: 0.36, l: 0.14, v: 0.85 },
-        { f: 1318.5, d: 0.54, l: 0.34, v: 0.9 }
+        { f: 1046.5, d: 0, l: 0.14, v: 0.9 },
+        { f: 1046.5, d: 0.18, l: 0.14, v: 0.9 },
+        { f: 1046.5, d: 0.36, l: 0.14, v: 0.9 },
+        { f: 1318.5, d: 0.54, l: 0.34, v: 0.95 }
       ];
 
       function buildWavUrl(notes, sampleRate) {
@@ -207,9 +207,9 @@
         return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
       }
 
-      function initWavs() {
+      function playWavFallback(type) {
+        if (state.audioMode !== 'playback') return;
         try {
-          if (!wavUrls.silent) wavUrls.silent = buildWavUrl([]);
           if (!wavUrls.tick) wavUrls.tick = buildWavUrl(TICK_NOTES);
           if (!wavUrls.alarm) wavUrls.alarm = buildWavUrl(ALARM_NOTES);
           if (!wavEl) {
@@ -217,84 +217,6 @@
             wavEl.setAttribute('playsinline', '');
             wavEl.preload = 'auto';
           }
-        } catch (e) {}
-      }
-
-      function applyAudioSession() {
-        try {
-          if (navigator.audioSession) {
-            navigator.audioSession.type = state.audioMode === 'ambient' ? 'ambient' : 'playback';
-          }
-        } catch (e) {}
-      }
-
-      function ensureCtx() {
-        var C = window.AudioContext || window.webkitAudioContext;
-        if (!C) return null;
-        if (!audioCtx || audioCtx.state === 'closed') audioCtx = new C();
-        return audioCtx;
-      }
-
-      function unlockAudio() {
-        try {
-          applyAudioSession();
-          initWavs();
-          var ctx = ensureCtx();
-          if (ctx) {
-            if (ctx.state !== 'running') {
-              var pr = ctx.resume();
-              if (pr && pr.catch) pr.catch(function () {});
-            }
-            try {
-              var sb = ctx.createBuffer(1, 1, 22050);
-              var ss = ctx.createBufferSource();
-              ss.buffer = sb;
-              ss.connect(ctx.destination);
-              ss.start(0);
-            } catch (e2) {}
-          }
-          if (wavEl && !wavUnlocked && wavUrls.silent) {
-            wavEl.src = wavUrls.silent;
-            wavEl.volume = 0.01;
-            var p = wavEl.play();
-            if (p && p.then) {
-              p.then(function () {
-                wavEl.pause();
-                wavEl.currentTime = 0;
-                wavEl.volume = 1;
-                wavUnlocked = true;
-              }).catch(function () {});
-            }
-          }
-        } catch (e) {}
-      }
-
-      function startKeepAlive() {
-        try {
-          unlockAudio();
-          var ctx = ensureCtx();
-          if (!ctx) return;
-          if (!kaOsc) {
-            kaOsc = ctx.createOscillator(); kaGain = ctx.createGain();
-            kaOsc.type = 'sine'; kaOsc.frequency.setValueAtTime(1, ctx.currentTime);
-            kaGain.gain.setValueAtTime(0.00001, ctx.currentTime);
-            kaOsc.connect(kaGain); kaGain.connect(ctx.destination); kaOsc.start();
-          }
-        } catch (e) {}
-      }
-
-      function stopKeepAlive() {
-        try {
-          if (kaOsc) { kaOsc.stop(); kaOsc.disconnect(); kaOsc = null; }
-          if (kaGain) { kaGain.disconnect(); kaGain = null; }
-        } catch (e) {}
-      }
-
-      function playWavFallback(type) {
-        try {
-          applyAudioSession();
-          initWavs();
-          if (!wavEl) return;
           var url = type === 'tick' ? wavUrls.tick : wavUrls.alarm;
           if (!url) return;
           wavEl.pause();
@@ -303,6 +225,68 @@
           wavEl.volume = 1;
           var p = wavEl.play();
           if (p && p.catch) p.catch(function () {});
+        } catch (e) {}
+      }
+
+      function applyAudioSession() {
+        try {
+          if (!navigator.audioSession) return;
+          var want = state.audioMode === 'playback' ? 'playback' : (state.audioMode === 'transient' ? 'transient' : 'ambient');
+          if (navigator.audioSession.type !== want) navigator.audioSession.type = want;
+        } catch (e) {}
+      }
+
+      function closeAudioCtx() {
+        if (!audioCtx) return;
+        var old = audioCtx;
+        audioCtx = null;
+        lastCtxTime = -1;
+        lastCtxStamp = 0;
+        ctxBroken = false;
+        try { old.onstatechange = null; } catch (e) {}
+        try {
+          var p = old.close();
+          if (p && p.catch) p.catch(function () {});
+        } catch (e) {}
+      }
+
+      function ensureAudioCtx(forceRebuild) {
+        var C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        applyAudioSession();
+        if (forceRebuild || ctxBroken || (audioCtx && (audioCtx.state === 'closed' || audioCtx.state === 'interrupted'))) {
+          closeAudioCtx();
+        }
+        if (!audioCtx) {
+          audioCtx = new C();
+          lastCtxTime = -1;
+          lastCtxStamp = Date.now();
+          ctxBroken = false;
+          audioCtx.onstatechange = function () {
+            if (!audioCtx) return;
+            if (audioCtx.state === 'interrupted' || audioCtx.state === 'closed') {
+              ctxBroken = true;
+            }
+          };
+        }
+        return audioCtx;
+      }
+
+      // Se llama SOLO dentro de un toque del usuario al iniciar/manejar un timer o tras recuperar de VLC
+      function prepareAudioOnGesture(forceRebuild) {
+        try {
+          var ctx = ensureAudioCtx(Boolean(forceRebuild));
+          if (!ctx) return;
+          if (ctx.state !== 'running') {
+            var pr = ctx.resume();
+            if (pr && pr.catch) pr.catch(function () {});
+          }
+          // Pulso silencioso de 1 muestra en Web Audio (NO usa <audio>, NO corta Video Lite ni VLC)
+          var sb = ctx.createBuffer(1, 1, 22050);
+          var ss = ctx.createBufferSource();
+          ss.buffer = sb;
+          ss.connect(ctx.destination);
+          ss.start(0);
         } catch (e) {}
       }
 
@@ -321,40 +305,71 @@
             o.start(now + p.d); o.stop(now + p.d + p.l + 0.02);
           }
         } catch (e) {
+          ctxBroken = true;
           playWavFallback(type);
         }
       }
 
-      function beep(type) {
+      function beep(type, forceRebuild) {
         try {
-          applyAudioSession();
-          var ctx = ensureCtx();
+          var ctx = ensureAudioCtx(Boolean(forceRebuild));
           if (!ctx) { playWavFallback(type); return; }
-          if (ctx.state === 'running' && ctx.currentTime > 0) {
+          if (ctx.state === 'running') {
             playWebAudioNotes(ctx, type);
-          } else {
-            var res = ctx.resume();
-            if (res && res.then) {
-              res.then(function () {
-                if (ctx.state === 'running') playWebAudioNotes(ctx, type);
-                else playWavFallback(type);
-              }).catch(function () {
-                playWavFallback(type);
-              });
+            return;
+          }
+          var handled = false;
+          var finish = function () {
+            if (handled) return;
+            handled = true;
+            if (ctx && ctx.state === 'running') {
+              playWebAudioNotes(ctx, type);
             } else {
+              ctxBroken = true;
               playWavFallback(type);
             }
+          };
+          var res = ctx.resume();
+          if (res && res.then) {
+            res.then(finish).catch(function () {
+              if (!handled) {
+                handled = true;
+                var fresh = ensureAudioCtx(true);
+                if (fresh && fresh.state === 'running') playWebAudioNotes(fresh, type);
+                else playWavFallback(type);
+              }
+            });
+            setTimeout(finish, 240);
+          } else {
+            finish();
           }
         } catch (e) {
+          ctxBroken = true;
           playWavFallback(type);
         }
       }
 
-      // Desbloqueo automático en la primera interacción táctil/clic
-      function onFirstGesture() { unlockAudio(); }
-      document.addEventListener('pointerdown', onFirstGesture, { once: true, capture: true });
-      document.addEventListener('touchstart', onFirstGesture, { once: true, capture: true });
-      window.addEventListener('pagehide', function () { stopKeepAlive(); });
+      // Detecta interrupciones causadas por VLC u otras apps de audio en iOS
+      try {
+        if (navigator.audioSession && navigator.audioSession.addEventListener) {
+          navigator.audioSession.addEventListener('statechange', function () {
+            if (navigator.audioSession.state === 'interrupted') {
+              ctxBroken = true;
+            }
+          });
+        }
+      } catch (e) {}
+
+      // Si VLC interrumpió el AudioContext, el siguiente toque en pantalla lo reconstruye limpio
+      document.addEventListener('pointerdown', function () {
+        if (ctxBroken && (state.restTimer.running || state.exTimer.running || state.activeWorkout)) {
+          prepareAudioOnGesture(true);
+        }
+      }, { capture: true, passive: true });
+
+      window.addEventListener('pagehide', function () {
+        if (!state.restTimer.running && !state.exTimer.running) closeAudioCtx();
+      });
 
       // 2. BASE DE DATOS DE EJERCICIOS (SOLO LOS DE LAS RUTINAS + BIRD-DOG Y PUENTE DE GLÚTEO MONOPODAL)
       var BASE_EX = [
@@ -402,7 +417,7 @@
         ACTIVE: 'pulselift_active_workout_v2',
         REST: 'pulselift_default_rest_v2',
         CUSTOM_EX: 'pulselift_custom_exercises_v1',
-        AUDIO_MODE: 'pulselift_audio_mode_v1',
+        AUDIO_MODE: 'pulselift_audio_mode_v2',
         MIG_V39: 'pulselift_migrated_v39'
       };
 
@@ -451,7 +466,7 @@
       // 4. ESTADO
       var state = {
         tab: 'routines', customEx: [], routines: [], history: [], activeWorkout: null, defaultRest: 60,
-        audioMode: 'playback', wakeOn: false, wakeSent: null, modal: null, lastTick: null,
+        audioMode: 'ambient', wakeOn: false, wakeSent: null, modal: null, lastTick: null,
         editor: { active: false, id: null, name: '', subtitle: '', configs: [], cat: 'Todas', query: '' },
         restTimer: { running: false, total: 60, rem: 0, end: null, label: '' },
         exTimer: { running: false, paused: false, exIdx: null, sIdx: null, label: '', total: 30, rem: 0, end: null }
@@ -470,7 +485,10 @@
       function saveAudioMode() { try { localStorage.setItem(KEYS.AUDIO_MODE, state.audioMode); } catch (e) {} }
 
       function loadState() {
-        try { var am = localStorage.getItem(KEYS.AUDIO_MODE); if (am === 'ambient' || am === 'playback') state.audioMode = am; } catch (e) {}
+        try {
+          var am = localStorage.getItem(KEYS.AUDIO_MODE);
+          if (am === 'ambient' || am === 'transient' || am === 'playback') state.audioMode = am;
+        } catch (e) {}
         try { var ce = JSON.parse(localStorage.getItem(KEYS.CUSTOM_EX) || '[]'); if (Array.isArray(ce)) state.customEx = ce; } catch (e) {}
         try {
           if (!localStorage.getItem(KEYS.MIG_V39)) {
@@ -527,9 +545,11 @@
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') {
           if (state.activeWorkout) reqWake(true);
-          if (audioCtx && audioCtx.state !== 'running') { try { audioCtx.resume(); } catch (e) {} }
-        } else if (!state.restTimer.running && !state.exTimer.running) {
-          stopKeepAlive();
+          if (audioCtx && audioCtx.state !== 'running') {
+            ctxBroken = true;
+          }
+          lastCtxTime = audioCtx ? audioCtx.currentTime : -1;
+          lastCtxStamp = Date.now();
         }
       });
 
@@ -598,17 +618,16 @@
       // 6. TEMPORIZADORES
       function startRest(sec, lbl) {
         sec = Number(sec); if (sec <= 0) return;
-        startKeepAlive(); state.lastTick = null;
+        state.lastTick = null;
         state.restTimer = { running: true, total: sec, rem: sec, end: Date.now() + sec * 1000, label: lbl || 'Descanso' };
         drawFloat();
       }
       function stopRest() {
         state.restTimer.running = false; state.restTimer.end = null;
-        if (!state.exTimer.running) stopKeepAlive();
         drawFloat();
       }
       function startExT(ei, si) {
-        startKeepAlive();
+        prepareAudioOnGesture(false);
         var ex = state.activeWorkout && state.activeWorkout.exercises[ei], st = ex && ex.sets[si];
         if (!ex || !st) return;
         state.restTimer.running = false; state.lastTick = null;
@@ -619,7 +638,6 @@
       }
       function stopExT() {
         state.exTimer.running = false; state.exTimer.paused = false; state.exTimer.end = null; state.exTimer.exIdx = null; state.exTimer.sIdx = null;
-        if (!state.restTimer.running) stopKeepAlive();
         drawFloat();
       }
       function triggerPostSetRest(ei, si, fromTimer) {
@@ -670,6 +688,19 @@
       }
 
       setInterval(function () {
+        if (audioCtx && document.visibilityState === 'visible') {
+          var nowMs = Date.now();
+          if (audioCtx.state === 'running') {
+            if (lastCtxTime >= 0 && Math.abs(audioCtx.currentTime - lastCtxTime) < 0.0005) {
+              if (nowMs - lastCtxStamp > 1500) ctxBroken = true;
+            } else {
+              lastCtxTime = audioCtx.currentTime;
+              lastCtxStamp = nowMs;
+            }
+          } else if (audioCtx.state === 'interrupted' || audioCtx.state === 'closed') {
+            ctxBroken = true;
+          }
+        }
         if (state.activeWorkout) {
           var sc = Math.max(0, Math.floor((Date.now() - new Date(state.activeWorkout.startedAt).getTime()) / 1000));
           var c = fmtClock(sc);
@@ -678,14 +709,14 @@
         }
         if (state.exTimer.running && !state.exTimer.paused && state.exTimer.end) {
           var rm = Math.ceil((state.exTimer.end - Date.now()) / 1000);
-          if (rm <= 3 && rm >= 1 && state.lastTick !== rm) { state.lastTick = rm; beep('tick'); }
-          if (rm <= 0) { beep('alarm'); var ei = state.exTimer.exIdx, si = state.exTimer.sIdx; stopExT(); if (ei !== null && si !== null) finishTimedAuto(ei, si); }
+          if (rm <= 3 && rm >= 1 && state.lastTick !== rm) { state.lastTick = rm; beep('tick', false); }
+          if (rm <= 0) { beep('alarm', false); var ei = state.exTimer.exIdx, si = state.exTimer.sIdx; stopExT(); if (ei !== null && si !== null) finishTimedAuto(ei, si); }
           else if (rm !== state.exTimer.rem) { state.exTimer.rem = rm; drawFloat(); }
         }
         if (state.restTimer.running && state.restTimer.end) {
           var rr = Math.ceil((state.restTimer.end - Date.now()) / 1000);
-          if (rr <= 3 && rr >= 1 && state.lastTick !== rr) { state.lastTick = rr; beep('tick'); }
-          if (rr <= 0) { beep('alarm'); stopRest(); toast('🔔 ¡Listo! A por la siguiente serie'); }
+          if (rr <= 3 && rr >= 1 && state.lastTick !== rr) { state.lastTick = rr; beep('tick', false); }
+          if (rr <= 0) { beep('alarm', false); stopRest(); toast('🔔 ¡Listo! A por la siguiente serie'); }
           else if (rr !== state.restTimer.rem) { state.restTimer.rem = rr; drawFloat(); }
         }
       }, 200);
@@ -856,10 +887,19 @@
       }
 
       function viewSettings() {
-        var isPb = state.audioMode !== 'ambient';
-        return '<div class="stack-4"><div><div style="font-size:16px;font-weight:800;color:#fff">Ajustes y Respaldo</div><div style="font-size:11px;color:var(--muted)">Versión 3.9 — 100% Autónoma (Sin dependencias externas)</div></div>' +
-          '<div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">🔊 Sonido de Pitidos y Descansos</div><div class="grid-2"><button type="button" class="btn btn-sm" data-act="set-audio" data-mode="playback" style="width:100%;border:1px solid ' + (isPb ? 'var(--lime);background:rgba(164,255,0,0.18);color:var(--lime)' : 'var(--border);background:#09090b;color:var(--muted)') + '">🔔 Sonar en Silencio</button><button type="button" class="btn btn-sm" data-act="set-audio" data-mode="ambient" style="width:100%;border:1px solid ' + (!isPb ? 'var(--sky);background:rgba(56,189,248,0.18);color:#7dd3fc' : 'var(--border);background:#09090b;color:var(--muted)') + '">🎵 No cortar Música</button></div><div style="font-size:10px;color:var(--muted);line-height:1.35">' + (isPb ? 'Suena en iPhone aunque el modo silencio esté activado (puede pausar música/podcasts).' : 'Se mezcla con música/podcasts sin cortarlos. En iPhone requiere tener desactivado el modo silencio.') + '</div><button class="btn btn-orange" data-act="test-beep">🔊 Probar Pitido ahora</button></div>' +
-          '<div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">➕ Crear Ejercicio Propio</div><button class="btn btn-sky" data-act="open-new-ex">+ Crear Ejercicio Nuevo</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">📋 Restaurar Rutina A y Rutina B</div><button class="btn btn-dark" data-act="restore-def" style="color:var(--lime);border:1px solid #3f3f46">🔄 Restaurar Rutina A y Rutina B</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Copia de Seguridad (.JSON)</div><button class="btn btn-lime" data-act="exp-json">⬇️ Exportar Datos (.json)</button><input type="file" id="imp-file" accept=".json,application/json" style="display:none" /><button class="btn btn-sky" data-act="imp-json">⬆️ Importar Datos (.json)</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Actualizar Caché</div><button class="btn btn-dark" data-act="reload-app">🔄 Forzar recarga (v3.9)</button></div></div>';
+        var am = state.audioMode;
+        var aDesc = am === 'ambient'
+          ? 'Mezcla los pitidos con Video Lite, YouTube y VLC sin pausarlos. En iPhone requiere tener desactivado el modo silencio.'
+          : (am === 'transient'
+            ? 'Baja un instante el volumen de Video Lite/VLC durante el pitido sin pausarlos. En iPhone requiere quitar el modo silencio.'
+            : 'Suena incluso con el iPhone en silencio, pero pausará Video Lite o VLC al pitar.');
+        return '<div class="stack-4"><div><div style="font-size:16px;font-weight:800;color:#fff">Ajustes y Respaldo</div><div style="font-size:11px;color:var(--muted)">Versión 3.10 — 100% Autónoma (Sin dependencias externas)</div></div>' +
+          '<div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">🔊 Sonido de Pitidos y Descansos</div><div class="grid-3">' +
+          '<button type="button" class="btn btn-sm" data-act="set-audio" data-mode="ambient" style="width:100%;padding:7px 4px;border:1px solid ' + (am === 'ambient' ? 'var(--lime);background:rgba(164,255,0,0.18);color:var(--lime)' : 'var(--border);background:#09090b;color:var(--muted)') + '">🎵 Mezclar</button>' +
+          '<button type="button" class="btn btn-sm" data-act="set-audio" data-mode="transient" style="width:100%;padding:7px 4px;border:1px solid ' + (am === 'transient' ? 'var(--sky);background:rgba(56,189,248,0.18);color:#7dd3fc' : 'var(--border);background:#09090b;color:var(--muted)') + '">🔔 Aviso</button>' +
+          '<button type="button" class="btn btn-sm" data-act="set-audio" data-mode="playback" style="width:100%;padding:7px 4px;border:1px solid ' + (am === 'playback' ? 'var(--orange);background:rgba(251,146,60,0.18);color:#fdba74' : 'var(--border);background:#09090b;color:var(--muted)') + '">📢 Forzar</button>' +
+          '</div><div style="font-size:10px;color:var(--muted);line-height:1.35">' + aDesc + '</div><button class="btn btn-orange" data-act="test-beep">🔊 Probar Pitido (Reiniciar Audio)</button></div>' +
+          '<div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">➕ Crear Ejercicio Propio</div><button class="btn btn-sky" data-act="open-new-ex">+ Crear Ejercicio Nuevo</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">📋 Restaurar Rutina A y Rutina B</div><button class="btn btn-dark" data-act="restore-def" style="color:var(--lime);border:1px solid #3f3f46">🔄 Restaurar Rutina A y Rutina B</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Copia de Seguridad (.JSON)</div><button class="btn btn-lime" data-act="exp-json">⬇️ Exportar Datos (.json)</button><input type="file" id="imp-file" accept=".json,application/json" style="display:none" /><button class="btn btn-sky" data-act="imp-json">⬆️ Importar Datos (.json)</button></div><div class="card stack-2"><div style="font-weight:700;font-size:12px;color:#fff">Actualizar Caché</div><button class="btn btn-dark" data-act="reload-app">🔄 Forzar recarga (v3.10)</button></div></div>';
       }
 
       function drawModal() {
@@ -883,7 +923,7 @@
         var el = state.activeWorkout ? Math.max(0, Math.floor((Date.now() - new Date(state.activeWorkout.startedAt).getTime()) / 1000)) : 0;
         var body = state.tab === 'routines' ? (state.editor.active ? viewEditor() : viewRoutines()) : (state.tab === 'workout' ? viewWorkout() : (state.tab === 'history' ? viewHistory() : viewSettings()));
         document.getElementById('app').innerHTML =
-          '<header class="header"><div class="brand"><div class="logo">P</div><h1 class="brand-title">PulseLift</h1><span class="ver-badge">v3.9</span></div><div class="header-actions"><button id="wake-btn" class="pill-btn' + (state.wakeOn ? ' amber' : '') + '" data-act="wake">' + (state.wakeOn ? '☀️ ON' : '🌙 Lock') + '</button>' + (state.activeWorkout && state.tab !== 'workout' ? '<button id="clk-hdr" class="pill-btn lime" data-act="go-tab" data-tab="workout">⏱️ ' + fmtClock(el) + '</button>' : '') + '</div></header>' +
+          '<header class="header"><div class="brand"><div class="logo">P</div><h1 class="brand-title">PulseLift</h1><span class="ver-badge">v3.10</span></div><div class="header-actions"><button id="wake-btn" class="pill-btn' + (state.wakeOn ? ' amber' : '') + '" data-act="wake">' + (state.wakeOn ? '☀️ ON' : '🌙 Lock') + '</button>' + (state.activeWorkout && state.tab !== 'workout' ? '<button id="clk-hdr" class="pill-btn lime" data-act="go-tab" data-tab="workout">⏱️ ' + fmtClock(el) + '</button>' : '') + '</div></header>' +
           '<main class="main">' + body + '</main>' +
           '<nav class="bottom-nav"><button class="nav-btn' + (state.tab === 'routines' ? ' active' : '') + '" data-act="go-tab" data-tab="routines"><span class="nav-ico">📋</span><span class="nav-txt">Rutinas</span></button><button class="nav-btn' + (state.tab === 'workout' ? ' active' : '') + '" data-act="go-tab" data-tab="workout">' + (state.activeWorkout ? '<span class="active-dot"></span>' : '') + '<span class="nav-ico">🏋️</span><span class="nav-txt">Entreno</span></button><button class="nav-btn' + (state.tab === 'history' ? ' active' : '') + '" data-act="go-tab" data-tab="history"><span class="nav-ico">📈</span><span class="nav-txt">Historial</span></button><button class="nav-btn' + (state.tab === 'settings' ? ' active' : '') + '" data-act="go-tab" data-tab="settings"><span class="nav-ico">⚙️</span><span class="nav-txt">Ajustes</span></button></nav>';
         drawFloat(); drawModal();
@@ -896,7 +936,7 @@
         var a = el.getAttribute('data-act');
         if (a === 'go-tab') { var t = el.getAttribute('data-tab'); if (t === 'routines') state.editor.active = false; state.tab = t; drawApp(false); }
         else if (a === 'wake') { state.wakeOn ? relWake() : reqWake(false); }
-        else if (a === 'close-m') { unlockAudio(); state.modal = null; drawModal(); }
+        else if (a === 'close-m') { state.modal = null; drawModal(); }
         else if (a === 'new-r') { state.editor = { active: true, id: null, name: '', subtitle: '', configs: [], cat: 'Todas', query: '' }; drawApp(false); }
         else if (a === 'edit-r') {
           var id = el.getAttribute('data-id'), r = null;
@@ -912,7 +952,6 @@
           var sid = el.getAttribute('data-id'), ro = null;
           for (var j = 0; j < state.routines.length; j++) if (state.routines[j].id === sid) { ro = state.routines[j]; break; }
           if (!ro) return;
-          unlockAudio();
           var exs = (ro.exerciseConfigs || []).map(function (c) {
             var inf = getEx(c.exerciseId);
             var isT = c.isTimed !== undefined ? Boolean(c.isTimed) : Boolean(inf.isTimed);
@@ -976,19 +1015,21 @@
           }
           saveR(); state.editor.active = false; drawApp(false);
         } else if (a === 'tog-s') {
-          unlockAudio();
           var ei = Number(el.getAttribute('data-ei')), si = Number(el.getAttribute('data-si'));
           var exI = state.activeWorkout && state.activeWorkout.exercises[ei], sO = exI && exI.sets[si];
           if (!exI || !sO) return;
           if (state.exTimer.running && state.exTimer.exIdx === ei && state.exTimer.sIdx === si) stopExT();
           sO.completed = !sO.completed; saveA();
-          if (sO.completed) triggerPostSetRest(ei, si, false);
+          if (sO.completed) {
+            prepareAudioOnGesture(false);
+            triggerPostSetRest(ei, si, false);
+          }
           drawApp(true);
         } else if (a === 'go-ext') { startExT(Number(el.getAttribute('data-ei')), Number(el.getAttribute('data-si'))); }
-        else if (a === 'ex-pause') { unlockAudio(); if (state.exTimer.running) { if (state.exTimer.paused) { state.exTimer.paused = false; state.exTimer.end = Date.now() + state.exTimer.rem * 1000; startKeepAlive(); } else { state.exTimer.paused = true; state.exTimer.end = null; } drawFloat(); } }
-        else if (a === 'ex-add15') { unlockAudio(); if (state.exTimer.running) { state.exTimer.rem += 15; state.exTimer.total = Math.max(state.exTimer.total, state.exTimer.rem); if (!state.exTimer.paused) state.exTimer.end = Date.now() + state.exTimer.rem * 1000; drawFloat(); } }
-        else if (a === 'ex-done') { var ce = state.exTimer.exIdx, cs = state.exTimer.sIdx; stopExT(); if (ce !== null && cs !== null) finishTimedAuto(ce, cs); }
-        else if (a === 'r-sub15' || a === 'r-add15') { unlockAudio(); if (state.restTimer.running) { state.restTimer.rem = Math.max(0, state.restTimer.rem + (a === 'r-add15' ? 15 : -15)); state.restTimer.total = Math.max(state.restTimer.total, state.restTimer.rem); state.restTimer.end = Date.now() + state.restTimer.rem * 1000; drawFloat(); } }
+        else if (a === 'ex-pause') { if (state.exTimer.running) { if (state.exTimer.paused) { prepareAudioOnGesture(false); state.exTimer.paused = false; state.exTimer.end = Date.now() + state.exTimer.rem * 1000; } else { state.exTimer.paused = true; state.exTimer.end = null; } drawFloat(); } }
+        else if (a === 'ex-add15') { if (state.exTimer.running) { prepareAudioOnGesture(false); state.exTimer.rem += 15; state.exTimer.total = Math.max(state.exTimer.total, state.exTimer.rem); if (!state.exTimer.paused) state.exTimer.end = Date.now() + state.exTimer.rem * 1000; drawFloat(); } }
+        else if (a === 'ex-done') { prepareAudioOnGesture(false); var ce = state.exTimer.exIdx, cs = state.exTimer.sIdx; stopExT(); if (ce !== null && cs !== null) finishTimedAuto(ce, cs); }
+        else if (a === 'r-sub15' || a === 'r-add15') { if (state.restTimer.running) { prepareAudioOnGesture(false); state.restTimer.rem = Math.max(0, state.restTimer.rem + (a === 'r-add15' ? 15 : -15)); state.restTimer.total = Math.max(state.restTimer.total, state.restTimer.rem); state.restTimer.end = Date.now() + state.restTimer.rem * 1000; drawFloat(); } }
         else if (a === 'r-stop') { stopRest(); }
         else if (a === 'cp-p') { var ce1 = Number(el.getAttribute('data-ei')), cs1 = Number(el.getAttribute('data-si')), cx = state.activeWorkout && state.activeWorkout.exercises[ce1]; if (cx && cx.sets[cs1]) { cx.sets[cs1].weight = el.getAttribute('data-w'); cx.sets[cs1].reps = el.getAttribute('data-r'); saveA(); drawApp(true); } }
         else if (a === 'add-s') {
@@ -1058,14 +1099,14 @@
           if (!clx.length) { alert('No has marcado ninguna serie con el tick verde (✓).\n\nMarca al menos una serie realizada o pulsa "Descartar Entrenamiento".'); return; }
           var dr2 = Math.max(1, Math.floor((Date.now() - new Date(state.activeWorkout.startedAt).getTime()) / 1000));
           var ss = { id: state.activeWorkout.id, routineId: state.activeWorkout.routineId, routineName: state.activeWorkout.routineName, startedAt: state.activeWorkout.startedAt, finishedAt: new Date().toISOString(), durationSeconds: dr2, totalVolume: Math.round(fv * 10) / 10, totalSets: ts, skippedExercisesCount: sk, exercises: clx };
-          stopRest(); stopExT(); stopKeepAlive();
+          stopRest(); stopExT(); closeAudioCtx();
           state.history.unshift(ss); saveH(); state.activeWorkout = null; saveA();
           if (state.wakeSent) { state.wakeSent.release().catch(function () {}); state.wakeSent = null; state.wakeOn = false; }
           state.tab = 'history'; state.modal = { type: 'watch', message: '🛑 Entreno finalizado. Recuerda apagar el reloj', summary: ss };
           drawApp(false);
         } else if (a === 'can-w') {
           if (confirm('¿Descartar el entrenamiento actual sin guardar?')) {
-            stopRest(); stopExT(); stopKeepAlive(); state.activeWorkout = null; saveA();
+            stopRest(); stopExT(); closeAudioCtx(); state.activeWorkout = null; saveA();
             if (state.wakeSent) { state.wakeSent.release().catch(function () {}); state.wakeSent = null; state.wakeOn = false; }
             state.tab = 'routines'; toast('Entrenamiento descartado'); drawApp(false);
           }
@@ -1079,16 +1120,18 @@
           if (state.editor.active) state.editor.configs.push({ exerciseId: nx.id, targetSets: 3, defaultReps: 10, isUnilateral: nx.isUnilateral, sideGrouped: false, isSupersetWithNext: false, isTimed: nx.isTimed, targetSeconds: 30, restSeconds: 60, note: '' });
           state.modal = null; toast('✅ Ejercicio añadido'); drawApp(true);
         } else if (a === 'set-audio') {
-          state.audioMode = el.getAttribute('data-mode') === 'ambient' ? 'ambient' : 'playback';
-          saveAudioMode(); applyAudioSession(); unlockAudio(); beep('tick');
-          toast(state.audioMode === 'playback' ? '🔔 Modo: Sonar en Silencio' : '🎵 Modo: No cortar Música');
+          var mSel = el.getAttribute('data-mode');
+          state.audioMode = (mSel === 'playback' || mSel === 'transient') ? mSel : 'ambient';
+          saveAudioMode();
+          beep('tick', true);
+          toast(state.audioMode === 'ambient' ? '🎵 Modo: Mezclar (no corta vídeo)' : (state.audioMode === 'transient' ? '🔔 Modo: Aviso sobre audio' : '📢 Modo: Forzar en silencio'));
           drawApp(true);
         } else if (a === 'test-beep') {
-          unlockAudio(); beep('alarm');
-          toast('🔔 Pitido reproducido');
+          beep('alarm', true);
+          toast('🔔 Audio reiniciado y pitido enviado');
         } else if (a === 'exp-json') {
           var tv = state.history.reduce(function (ac, x) { return ac + (Number(x.totalVolume) || 0); }, 0);
-          var dt = { app: 'PulseLift PWA', version: '3.9.0', exportedAt: new Date().toISOString(), metrics: { totalSessions: state.history.length, totalVolumeKg: Math.round(tv * 10) / 10, totalRoutines: state.routines.length }, localStorageData: {} };
+          var dt = { app: 'PulseLift PWA', version: '3.10.0', exportedAt: new Date().toISOString(), metrics: { totalSessions: state.history.length, totalVolumeKg: Math.round(tv * 10) / 10, totalRoutines: state.routines.length }, localStorageData: {} };
           dt.localStorageData[KEYS.ROUTINES] = state.routines; dt.localStorageData[KEYS.HISTORY] = state.history; dt.localStorageData[KEYS.ACTIVE] = state.activeWorkout; dt.localStorageData[KEYS.REST] = state.defaultRest; dt.localStorageData[KEYS.CUSTOM_EX] = state.customEx; dt.localStorageData[KEYS.AUDIO_MODE] = state.audioMode;
           var bl = new Blob([JSON.stringify(dt, null, 2)], { type: 'application/json' }), u = URL.createObjectURL(bl), lk = document.createElement('a');
           lk.href = u; lk.download = 'pulselift_backup_' + new Date().toISOString().slice(0, 10) + '.json';
@@ -1137,7 +1180,8 @@
               state.history = Array.isArray(hh) ? hh : [];
               state.activeWorkout = rt[KEYS.ACTIVE] || rt.activeWorkout || null;
               state.defaultRest = Number(rt[KEYS.REST]) || 60;
-              if (rt[KEYS.AUDIO_MODE] === 'ambient' || rt[KEYS.AUDIO_MODE] === 'playback') state.audioMode = rt[KEYS.AUDIO_MODE];
+              var im = rt[KEYS.AUDIO_MODE];
+              if (im === 'ambient' || im === 'transient' || im === 'playback') state.audioMode = im;
               saveC(); saveR(); saveH(); saveA(); saveAudioMode();
               toast('Backup restaurado: ' + state.history.length + ' sesiones'); drawApp(false);
             } catch (err) { alert('Error al leer el JSON.'); }
@@ -1150,10 +1194,9 @@
         else if (ch === 'lv-rest') { var i2 = Number(el.getAttribute('data-ei')); if (state.activeWorkout && state.activeWorkout.exercises[i2]) { state.activeWorkout.exercises[i2].restSeconds = Number(el.value); saveA(); } }
       });
 
-      // 9. ARRANQUE PROTEGIDO
+      // 9. ARRANQUE PROTEGIDO (SIN TOCAR AUDIO PARA NO CORTAR VIDEO LITE)
       try {
         loadState();
-        applyAudioSession();
         drawApp(false);
         window.__PL_OK = true;
       } catch (err) {
